@@ -375,7 +375,7 @@ export class MasterToolCatalog {
             masterName: master.name,
             status: "credentials_required",
             toolCount: previousTools.length,
-            message: "尚未配置管理员凭证。请在本机终端执行：sui-mcp credentials set " + master.id
+            message: "尚未配置管理员凭证。请在本机终端执行：sui-mcp credentials set " + master.id + "；完成后调用 sui_refresh_tools。"
           });
         } else if (error instanceof CredentialsInvalidError) {
           this.#statuses.set(master.id, {
@@ -383,7 +383,7 @@ export class MasterToolCatalog {
             masterName: master.name,
             status: "credentials_invalid",
             toolCount: previousTools.length,
-            message: "已保存的管理员凭证被 Master 拒绝。请重新录入：sui-mcp credentials set " + master.id
+            message: "已保存的管理员凭证被 Master 拒绝。请重新录入：sui-mcp credentials set " + master.id + "；完成后调用 sui_refresh_tools。"
           });
         } else {
           this.#statuses.set(master.id, {
@@ -549,9 +549,9 @@ export class MasterToolCatalog {
                 };
               } catch (error) {
                 const message = error instanceof CredentialsRequiredError
-                  ? "缺少 Master 管理员凭证。请在本机终端执行：sui-mcp credentials set " + tool.masterId
+                  ? "缺少 Master 管理员凭证。请在本机终端执行：sui-mcp credentials set " + tool.masterId + "；完成后调用 sui_refresh_tools。"
                   : error instanceof CredentialsInvalidError
-                    ? "Master 已拒绝当前管理员凭证。请重新录入：sui-mcp credentials set " + tool.masterId
+                    ? "Master 已拒绝当前管理员凭证。请重新录入：sui-mcp credentials set " + tool.masterId + "；完成后调用 sui_refresh_tools。"
                     : error instanceof Error ? error.message : "Tool 执行失败";
                 return { isError: true, content: [{ type: "text", text: message }] };
               }
