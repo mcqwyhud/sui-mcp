@@ -205,7 +205,7 @@ function containsBinarySchema(
     && containsBinarySchema(schema.additionalProperties, document, references, depth + 1)) {
     return true;
   }
-  for (const key of ["allOf", "oneOf", "anyOf"]) {
+  for (const key of ["allOf", "oneOf", "anyOf", "prefixItems"]) {
     if (Array.isArray(schema[key])
       && schema[key].some((item) => containsBinarySchema(item, document, references, depth + 1))) {
       return true;
