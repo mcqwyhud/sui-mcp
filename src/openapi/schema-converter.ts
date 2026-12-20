@@ -259,7 +259,7 @@ export function convertOpenApiParameterObject(
     if (!isObject(parameter.schema)) {
       throw new UnsupportedOpenApiSchemaError(`参数缺少 Schema：${parameter.name}`);
     }
-    if (parameter.in === "header" && /^(authorization|cookie|host)$/i.test(parameter.name)) {
+    if (parameter.in === "header" && /^(authorization|proxy-authorization|cookie|host|content-type|accept|content-length|connection|transfer-encoding|te|upgrade)$/i.test(parameter.name)) {
       throw new UnsupportedOpenApiSchemaError(`禁止由 Tool 输入控制安全请求头：${parameter.name}`);
     }
 
