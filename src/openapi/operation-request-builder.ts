@@ -91,7 +91,8 @@ export function buildOperationRequest(
     method,
     parameters,
     normalizedInput,
-    requestBodyRequired
+    requestBodyRequired,
+    requestContentType
   );
 
   if (!hasRequestBody && request.body !== undefined) {
