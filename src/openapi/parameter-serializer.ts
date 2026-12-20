@@ -35,6 +35,10 @@ function scalar(value: unknown): string {
   return String(value);
 }
 
+function pair(name: string, value: string): [string, string] {
+  return [name, value];
+}
+
 function flattenObject(value: unknown): Array<[string, unknown]> {
   if (!isRecord(value)) {
     throw new UnsupportedParameterSerializationError("对象序列化要求参数值为 JSON 对象");
@@ -102,23 +106,23 @@ function queryPairs(parameter: OpenApiParameter, value: unknown): Array<[string,
   if (style === "form") {
     if (Array.isArray(value)) {
       return explode
-        ? value.map((item) => [name, scalar(item)])
+        ? value.map((item) => pair(name, scalar(item)))
         : [[name, value.map(scalar).join(",")]];
     }
     if (isRecord(value)) {
       const entries = flattenObject(value);
       return explode
-        ? entries.map(([key, item]) => [key, scalar(item)])
+        ? entries.map(([key, item]) => pair(key, scalar(item)))
         : [[name, entries.flatMap(([key, item]) => [key, scalar(item)]).join(",")]];
     }
-    return [[name, scalar(value)]];
+    return [pair(name, scalar(value))];
   }
 
   if (style === "spaceDelimited" || style === "pipeDelimited") {
     if (!Array.isArray(value) || explode) {
       throw new UnsupportedParameterSerializationError(style + " 仅支持 explode=false 的数组参数");
     }
-    return [[name, value.map(scalar).join(style === "spaceDelimited" ? " " : "|")]];
+    return [pair(name, value.map(scalar).join(style === "spaceDelimited" ? " " : "|"))];
   }
 
   throw new UnsupportedParameterSerializationError("暂不支持 Query 参数 style：" + style);
@@ -176,13 +180,13 @@ export function serializeOpenApiParameters(
       pathValues.set(name, serializePath(parameter, value));
     } else if (location === "query") {
       for (const [queryName, queryValue] of queryPairs(parameter, value)) {
-        if (Object.hasOwn(query, queryName)) {
-          const existing = query[queryName];
-          query[queryName] = Array.isArray(existing)
-            ? [...existing, queryValue]
-            : [existing, queryValue];
-        } else {
+        const existing = query[queryName];
+        if (existing === undefined) {
           query[queryName] = queryValue;
+        } else if (Array.isArray(existing)) {
+          query[queryName] = [...existing, queryValue];
+        } else {
+          query[queryName] = [existing, queryValue];
         }
       }
     } else {
