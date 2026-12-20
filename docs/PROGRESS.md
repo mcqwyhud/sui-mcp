@@ -22,13 +22,13 @@
 
 - [x] 增加带 schemaVersion 的 Master 注册表配置结构和严格校验。
 - [x] 增加 MasterRegistry，只向调用方提供已启用的 Master。
-- [x] 增加 CredentialProvider 抽象和环境变量引用实现；系统密钥库 Provider 尚未实现。
+- [x] 增加 CredentialProvider/CredentialStore 抽象、环境变量兼容 Provider 和 Windows/Linux 系统密钥库 Provider。
 - [x] 根据 Master 真实管理员登录/刷新接口实现 AuthManager，使用 AI 专用管理员账号，按 Master 隔离管理员 JWT 会话并合并并发认证请求。
 - [x] 确认 Master 默认 JWT 有效期为 5 分钟；刷新窗口为过期前 30 分钟，两者不是同一个时间设置。
 - [x] 按 Master JWT `iat`/`exp` 安排刷新；刷新失败重新登录，401 恢复与 403 不重试规则已实现接口边界。
 - [x] 增加 MasterHttpClient：固定注册表目标、Bearer 管理员 JWT、401 认证恢复后最多重放一次、403 不触发认证恢复。
 - [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
-- [x] AuthManager 增加 `CredentialsRequiredError`，以稳定的 `credentials_required` 代码区分凭证缺失与 Master 401/403；可写入凭证存储接口 `CredentialStore` 已定义，操作系统密钥库和安全录入命令尚未实现。
+- [x] AuthManager 增加 `credentials_required` / `credentials_invalid` 专用错误；管理员登录验证成功后才允许保存凭证，认证请求禁止重定向并限制响应体大小。
 - [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
 
 - [x] README 更新为 TypeScript 技术基线。
@@ -48,27 +48,26 @@
 - [x] 增加 Parameter Object 本地 `$ref` 解析，并接入参数对象转换流程。
 - [x] 新增 OpenAPI 参数序列化器：支持 Path `simple`/`label`/`matrix`、Query `form`/`deepObject`/`spaceDelimited`/`pipeDelimited` 和 Header `simple` 常见形式；遇到未支持 style 显式失败。
 - [x] 新增 operation 请求构建器：合并 Path Item 与 Operation 参数、替换 Path 占位符、映射 Query/Header/JSON Body，并校验 RequestBody Schema。
-- [x] MasterHttpClient 支持受控 Header 参数，保护 Authorization/Host/Cookie 等请求头，并拒绝解码后为 `.`/`..` 的路径段。
-- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 差异、discriminator、对象属性数量约束、参数 style/explode 序列化和更多边界情况；尚未构建或测试，不能视为生产就绪。
+- [x] MasterHttpClient 支持受控 Header 参数、JSON 媒体类型、查询参数编码、路径穿越/双重编码检查、请求/响应体限制和重定向禁止。
+- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 全部差异、discriminator、对象属性数量约束、Parameter content、更多边界情况；尚未构建或测试，不能视为生产就绪。
 
 ## 当前实现状态
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
 
-Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 使用管理员账号认证，已按 Master 隔离内存管理员 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新（默认 5 分钟有效期下约每 4 分钟刷新一次）；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。凭证缺失时 AuthManager 现可抛出带 `credentials_required` 代码的专用错误；`CredentialStore` 写入接口已定义，但 `credentials set` 隐藏密码录入、管理员登录验证和系统密钥库持久化仍待实现。
+Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口。管理员凭证通过 `SystemCredentialStore` 保存：Windows 使用系统 Credential Manager，Linux 强制使用 Secret Service；`env:` 保留为开发兼容方式。`sui-mcp credentials set <master-id>` 使用隐藏密码输入，先验证管理员登录，成功后写入系统密钥库；缺失/失效凭证分别报告 `credentials_required` / `credentials_invalid`。Token 只保存在进程内存，按 Master 隔离。
 
 MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
 
-OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。OpenApiOperationScanner 已实现基础 operation 枚举、非业务路径排除、缺失/重复 operationId 诊断。Schema 转换器现已支持常见 JSON Schema 结构、Parameter 本地引用和 JSON RequestBody 本地引用。新增参数序列化器和 operation 请求构建器，已把请求构建结果对齐 MasterHttpClient 的相对路径、Query、Header 和 JSON Body 接口；MasterHttpClient 支持 deepObject 查询键、受控 Header 和解码路径段穿越检查。尚未与 MCP Tool 注册/执行流程集成，也未做构建或运行验证。文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。高风险操作通过 MCP `input_required` 请求用户确认，拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
-1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
-2. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider，以及 `credentials set` 安全补录命令（隐藏密码输入、先验证后保存）；缺少凭证时返回 `credentials_required`。
-3. 完善 operation 筛选规则，补齐 OpenAPI Schema/RequestBody 边界和能力报告。
-4. 将参数序列化器、operation 请求构建器和 MasterHttpClient 接入动态 Tool 执行链路，补充响应转换和错误映射。
-5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
-6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
+1. 静态审查所有 TypeScript 文件、MCP SDK 2.6.0 API 兼容性、凭证库平台包和 Windows/Linux 部署脚本；未经授权不执行构建、测试或部署。
+2. 完善能力诊断：逐项呈现 registered/excluded/skipped/unsupported operation 及原因，并基于真实 Master OpenAPI 复核高风险操作识别规则。
+3. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
+4. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
+5. JSON API 闭环稳定后，再增加 multipart/文件上传、二进制下载/预览和远程 Streamable HTTP。
 
 ## 验证记录
 
