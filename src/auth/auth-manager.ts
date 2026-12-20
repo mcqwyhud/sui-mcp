@@ -144,9 +144,7 @@ export class AuthManager {
     credential: MasterPasswordCredential
   ): Promise<void> {
     const master = this.#requireMaster(masterId);
-    await this.#serialize(master.id, async () => {
-      await this.#loginWithCredential(master, credential);
-    });
+    await this.#serialize(master.id, () => this.#loginWithCredential(master, credential));
   }
 
   async #login(master: MasterConfig): Promise<string> {
