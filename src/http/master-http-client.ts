@@ -1,0 +1,171 @@
+import type { MasterRegistry } from "../registry/master-registry.js";
+import type { AuthManager } from "../auth/auth-manager.js";
+
+export type MasterHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export type MasterHttpRequest = Readonly<{
+  method: MasterHttpMethod;
+  /** 已完成 Path 参数替换的相对路径；不得包含查询串或主机名。 */
+  path: string;
+  query?: Readonly<Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>>;
+  /** 仅允许 JSON 请求体。 */
+  body?: unknown;
+}>;
+
+export type MasterHttpResponse = Readonly<{
+  status: number;
+  headers: Readonly<Record<string, string>>;
+  body: unknown;
+}>;
+
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const FORBIDDEN_PATH_SEGMENTS = new Set([".", ".."]);
+
+export class MasterHttpClient {
+  readonly #registry: MasterRegistry;
+  readonly #auth: AuthManager;
+  readonly #fetch: typeof fetch;
+
+  constructor(registry: MasterRegistry, auth: AuthManager, fetcher: typeof fetch = fetch) {
+    this.#registry = registry;
+    this.#auth = auth;
+    this.#fetch = fetcher;
+  }
+
+  async request(masterId: string, request: MasterHttpRequest): Promise<MasterHttpResponse> {
+    const master = this.#registry.get(masterId);
+    if (!master) throw new Error("Master 不存在或未启用");
+
+    const url = this.#buildUrl(master.baseUrl, request.path, request.query);
+    const body = request.body === undefined ? undefined : JSON.stringify(request.body);
+    if (body !== undefined && body.length > MAX_RESPONSE_BYTES) {
+      throw new Error("Master 请求体超过大小限制");
+    }
+
+    const token = await this.#auth.getAccessToken(masterId);
+    let response = await this.#send(url, request.method, body, token);
+
+    if (response.status === 401) {
+      const recoveredToken = await this.#auth.recoverAfterUnauthorized(masterId, token);
+      response = await this.#send(url, request.method, body, recoveredToken);
+    }
+
+    return response;
+  }
+
+  #buildUrl(
+    baseUrl: string,
+    requestPath: string,
+    query?: MasterHttpRequest["query"]
+  ): URL {
+    if (!requestPath.startsWith("/") || requestPath.startsWith("//")
+      || /[?#\\]/.test(requestPath)
+      || requestPath.split("/").some((segment) => FORBIDDEN_PATH_SEGMENTS.has(segment))) {
+      throw new Error("Master API 路径无效");
+    }
+
+    const base = new URL(baseUrl);
+    const url = new URL(requestPath, base);
+    if (url.origin !== base.origin || url.username || url.password || url.hash) {
+      throw new Error("Master API 请求目标无效");
+    }
+
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        if (!/^[A-Za-z0-9_.~-]{1,128}$/.test(key)) {
+          throw new Error("Master API 查询参数名称无效");
+        }
+        if (value === undefined) continue;
+        const values = Array.isArray(value) ? value : [value];
+        for (const item of values) {
+          url.searchParams.append(key, String(item));
+        }
+      }
+    }
+
+    return url;
+  }
+
+  async #send(
+    url: URL,
+    method: MasterHttpMethod,
+    body: string | undefined,
+    token: string
+  ): Promise<MasterHttpResponse> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: "Bearer " + token
+    };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+
+    let response: Response;
+    try {
+      response = await this.#fetch(url, {
+        method,
+        headers,
+        body: method === "GET" ? undefined : body,
+        redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+    } catch {
+      throw new Error("Master API 网络请求失败或超时");
+    }
+
+    const responseBody = await this.#readLimitedBody(response);
+    const responseHeaders: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      if (key.toLowerCase() === "content-type" || key.toLowerCase() === "retry-after") {
+        responseHeaders[key.toLowerCase()] = value;
+      }
+    });
+
+    return Object.freeze({
+      status: response.status,
+      headers: Object.freeze(responseHeaders),
+      body: this.#parseBody(responseBody, response.headers.get("content-type"))
+    });
+  }
+
+  async #readLimitedBody(response: Response): Promise<string> {
+    if (!response.body) return "";
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new Error("Master API 响应超过大小限制");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(merged);
+  }
+
+  #parseBody(body: string, contentType: string | null): unknown {
+    if (body.length === 0) return null;
+    if (contentType?.toLowerCase().includes("json")) {
+      try {
+        return JSON.parse(body) as unknown;
+      } catch {
+        return { parseError: "Master 返回了无效 JSON" };
+      }
+    }
+    return body;
+  }
+}
