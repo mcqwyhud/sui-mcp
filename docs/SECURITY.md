@@ -29,6 +29,10 @@ MCP 服务使用专门的 AI 管理员账号访问每个已配置的 Master。�
 - 每个 Master 使用独立的 `credentialRef`，禁止跨 Master 隐式复用凭证。
 - 凭证由 CredentialProvider 读取。当前代码提供环境变量引用适配器作为开发/初始接入方式；它不是最终的桌面系统密钥库实现。
 - 正式系统凭证适配器目标：Windows Credential Manager；Linux Secret Service（由桌面密钥环提供）。若运行环境没有可用密钥服务，应明确报错或由用户选择受限文件方案，不得静默降级到明文配置。
+- 首次调用某个 Master 的业务工具时，如果没有凭证，MCP 必须返回可识别的 `credentials_required` 状态，包含 Master 的本地 ID/名称和安全补录指引；AI 客户端据此提示用户完成配置，不能把缺少凭证误报为 Master 权限不足。
+- 用户名和密码必须通过本机独立的安全配置入口录入。STDIO 的标准输入/输出由 MCP 协议占用，因此首期采用单独的 `sui-mcp credentials set <master-id>` 本地命令：密码使用隐藏输入，不回显、不进入 AI 对话上下文、MCP Tool 参数或普通日志。
+- 凭证补录流程先验证 Master ID 已在本地注册且启用，再向用户收集管理员用户名/密码，尝试 Master 管理员登录；只有登录成功后才写入对应操作系统密钥库。登录失败不保存凭证；替换凭证时保留旧凭证，直到新凭证验证并成功写入。
+- AI 可以在对话中询问用户是否愿意配置，并说明需要执行的本地安全录入步骤；不得要求用户把密码直接发到聊天消息中，也不得通过普通 MCP elicitation/tool 参数收集密码。
 - 凭证提供器的接口与 Master 注册表解耦；未来增加操作系统密钥库不应改变 OpenAPI 或 HTTP 执行模块。
 - Token 仅保存在进程内存中，按 Master 隔离；STDIO 进程退出后清除。不得把 Token 写入注册表文件或日志。
 
