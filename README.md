@@ -83,7 +83,7 @@ STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户�
 2. 安装后在本机终端执行 `sui-mcp credentials set primary`。
 3. 输入 AI 专用管理员用户名和密码；密码不会回显，也不会通过 MCP 对话传递。
 4. MCP 先向 Master 验证管理员登录，只有验证成功才写入操作系统密钥库。
-5. AI 客户端启动 MCP 后调用 `sui_master_status` 查看状态；录入凭证后调用 `sui_refresh_tools`，即可动态加载该 Master 的业务工具，无需重启 MCP。
+5. AI 客户端启动 MCP 后调用 `sui_master_status` 查看状态；录入凭证后调用 `sui_refresh_tools`，即可动态加载该 Master 的业务工具，无需重启 MCP。调用 `sui_master_capabilities` 可查看每个 OpenAPI operation 的注册、排除、跳过和不支持原因。
 
 如果没有凭证，MCP 仍会提供状态和刷新工具，并提示本机录入命令。不要把管理员密码直接发送到 AI 聊天中。Linux 需要当前用户会话可访问 Secret Service（例如 GNOME Keyring 或 KWallet）。
 
