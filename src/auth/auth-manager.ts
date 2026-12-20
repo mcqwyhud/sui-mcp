@@ -5,6 +5,7 @@ import { MasterRegistry } from "../registry/master-registry.js";
 type TokenSession = Readonly<{
   accessToken: string;
   expiresAt: number;
+  refreshAt: number;
 }>;
 
 type MasterAuthEnvelope = Readonly<{
@@ -49,7 +50,7 @@ export class AuthManager {
         return this.#login(master);
       }
 
-      if (remaining <= REFRESH_WINDOW_MS) {
+      if (Date.now() >= session.refreshAt) {
         try {
           return await this.#refresh(master, session.accessToken);
         } catch {
@@ -184,11 +185,19 @@ export class AuthManager {
   }
 
   #saveSession(masterId: string, accessToken: string): void {
-    const expiresAt = this.#readJwtExpiration(accessToken);
-    this.#sessions.set(masterId, Object.freeze({ accessToken, expiresAt }));
+    const { issuedAt, expiresAt } = this.#readJwtTimes(accessToken);
+    const lifetime = expiresAt - issuedAt;
+    if (lifetime <= 0) throw new Error("Master 返回的 JWT 有效期无效");
+    // Master 只允许在过期前 30 分钟内刷新；短有效期 Token 按生命周期的 20% 提前刷新，避免每次调用都刷新。
+    const refreshLead = Math.min(REFRESH_WINDOW_MS, lifetime * 0.2);
+    this.#sessions.set(masterId, Object.freeze({
+      accessToken,
+      expiresAt,
+      refreshAt: expiresAt - refreshLead
+    }));
   }
 
-  #readJwtExpiration(token: string): number {
+  #readJwtTimes(token: string): { issuedAt: number; expiresAt: number } {
     const parts = token.split(".");
     if (parts.length !== 3) throw new Error("Master 返回的 JWT 格式无效");
 
@@ -199,12 +208,13 @@ export class AuthManager {
       throw new Error("Master 返回的 JWT Payload 无法解析");
     }
 
-    if (typeof payload !== "object" || payload === null || !("exp" in payload)
-      || typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
-      throw new Error("Master 返回的 JWT 缺少有效 exp 声明");
+    if (typeof payload !== "object" || payload === null || !("exp" in payload) || !("iat" in payload)
+      || typeof payload.exp !== "number" || !Number.isFinite(payload.exp)
+      || typeof payload.iat !== "number" || !Number.isFinite(payload.iat)) {
+      throw new Error("Master 返回的 JWT 缺少有效 iat/exp 声明");
     }
 
-    // exp 仅用于客户端刷新调度；Token 的真实性仍由 Master 服务端验证。
-    return payload.exp * 1000;
+    // iat/exp 仅用于客户端刷新调度；Token 的真实性仍由 Master 服务端验证。
+    return { issuedAt: payload.iat * 1000, expiresAt: payload.exp * 1000 };
   }
 }
