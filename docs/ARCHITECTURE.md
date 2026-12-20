@@ -45,7 +45,7 @@ MCP 启动时会尝试为每个启用的 Master 加载 OpenAPI。凭证缺失或
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
 
-当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、管理员个人中心、菜单/字典/字典项等非业务路径排除；已明确未实现的 assignUserRoles operation 也跳过，并诊断缺失/重复 operationId。
+当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、管理员个人中心、菜单/字典/字典项等非业务路径排除；已明确未实现的 assignUserRoles operation 也跳过，缺失或重复 operationId 时按 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明。
 
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
