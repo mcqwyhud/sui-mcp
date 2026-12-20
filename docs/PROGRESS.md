@@ -9,6 +9,17 @@
 - [x] Document the OpenAPI-to-MCP architecture.
 - [x] Document the Master-authoritative security model.
 - [x] Document development constraints and review discipline.
+- [x] Inspect Sui Master Maven configuration and confirm its Java 21 baseline.
+- [x] Review the official MCP Java SDK and select the 2.2.1 release baseline.
+- [x] Choose a standalone Java/Maven adapter without Spring Boot for the initial implementation.
+
+## Runtime decisions
+
+- Java 21, aligned with Sui Master.
+- Maven project.
+- Official MCP Java SDK 2.2.1 (pinned; no floating version).
+- No Spring Boot/Spring AI in the initial adapter.
+- Initial transport target: established session-based MCP over Streamable HTTP, plus STDIO for local clients. Keep tool logic transport-independent; consider the newer stateless protocol when client compatibility requires it.
 
 ## Current implementation status
 
@@ -28,14 +39,13 @@ No application source code has been added yet. No build, test, package, deployme
 
 ## Next steps
 
-1. Choose the Java runtime baseline and MCP Java SDK version based on current compatibility and maintenance.
-2. Add the minimal application/build skeleton and configuration model, without running build commands.
-3. Implement MCP server startup and transport.
-4. Implement a fixed-destination Master registry and secure credential provider.
-5. Implement OpenAPI loading, operation filtering, schema conversion, and capability diagnostics.
-6. Implement generic JSON request execution and response/error mapping.
-7. Add high-impact confirmation and refresh behavior.
-8. Add dedicated multipart/binary support after the JSON API path is stable.
+1. Add the minimal Java 21/Maven application skeleton and safe configuration model, without running build commands.
+2. Implement MCP server startup and transport.
+3. Implement a fixed-destination Master registry and secure credential provider.
+4. Implement OpenAPI loading, operation filtering, schema conversion, and capability diagnostics.
+5. Implement generic JSON request execution and response/error mapping.
+6. Add high-impact confirmation and refresh behavior.
+7. Add dedicated multipart/binary support after the JSON API path is stable.
 
 ## Validation record
 
