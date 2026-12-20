@@ -24,11 +24,11 @@ const EXCLUDED_EXACT_PATHS = new Set([
   "/api/payment/return"
 ]);
 const EXCLUDED_PREFIXES = [
-  "/api/auth/",
+  "/api/auth",
   "/api/menu",
   "/api/dict",
-  "/actuator/",
-  "/swagger-ui/",
+  "/actuator",
+  "/swagger-ui",
   "/v3/api-docs"
 ];
 
@@ -43,7 +43,7 @@ function optionalString(value: unknown): string | undefined {
 function getExclusionReason(path: string): string | undefined {
   if (EXCLUDED_EXACT_PATHS.has(path)) return "认证回调、健康检查或暂不接入的支付回调接口";
   if (!path.startsWith("/api/")) return "非业务 API 路径";
-  if (EXCLUDED_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+  if (EXCLUDED_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix + "/"))) {
     return "认证生命周期、页面/字典管理或内部运维接口";
   }
   return undefined;
@@ -80,7 +80,7 @@ export class OpenApiOperationScanner {
 
     const operationIdCounts = new Map<string, number>();
     for (const item of discovered) {
-      if (item.operationId) {
+      if (item.operationId && !getExclusionReason(item.path)) {
         operationIdCounts.set(item.operationId, (operationIdCounts.get(item.operationId) ?? 0) + 1);
       }
     }
