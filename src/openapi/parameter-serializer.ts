@@ -220,6 +220,7 @@ export type OpenApiOperationRequest = Readonly<{
   path: string;
   query: SerializedParameters["query"];
   headers: SerializedParameters["headers"];
+  contentType?: string;
   body?: unknown;
 }>;
 
@@ -228,7 +229,8 @@ export function buildOpenApiOperationRequest(
   method: MasterHttpMethod,
   parameters: readonly OpenApiParameter[],
   input: ParameterInput,
-  requestBodyRequired = false
+  requestBodyRequired = false,
+  requestContentType?: string
 ): OpenApiOperationRequest {
   const serialized = serializeOpenApiParameters(templatePath, parameters, input);
   const hasBody = Object.hasOwn(input, "body");
@@ -243,6 +245,7 @@ export function buildOpenApiOperationRequest(
     path: serialized.path,
     query: serialized.query,
     headers: serialized.headers,
-    ...(hasBody ? { body: input.body } : {})
+    ...(hasBody ? { body: input.body } : {}),
+    ...(hasBody && requestContentType ? { contentType: requestContentType } : {})
   });
 }
