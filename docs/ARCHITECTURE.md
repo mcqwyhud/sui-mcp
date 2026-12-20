@@ -90,15 +90,11 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 
 确认机制是防止误操作的安全措施，不是 Master 权限的替代品。
 
-确认记录必须绑定：
-- 确切的 Master 实例标识
-- 确切的 operation 身份
-- 已校验参数的规范化摘要
-- 有效期和一次性使用约束
+当前高风险 Tool 通过 MCP `input_required` 多轮交互请求客户端向用户展示确认；确认响应与同一次 `tools/call` 的原始参数绑定，重入处理器后再次校验。拒绝、取消、未勾选或客户端不支持确认时均不执行。确认预览会隐藏 password/token/secret/credential 等字段。高风险识别目前基于 DELETE 方法和 operationId/summary/path 关键词，是防误操作启发式，仍需按 Master 实际 OpenAPI 清单复核。
 
 ### CapabilityReport（能力报告）
 
-提供接口发现与适配诊断，展示每个 operation 的状态：registered、excluded、skipped 或 unsupported，并说明原因。报告不得包含凭证或敏感运行时数据。
+当前 `sui_master_capabilities` 已提供每个 Master 的 operation 诊断，展示 registered、excluded、skipped、unsupported 状态及原因；`sui_master_status` 展示凭证和工具加载状态。报告不得包含凭证或敏感运行时数据。
 
 ## 4. OpenAPI 发现与工具生成流程
 
