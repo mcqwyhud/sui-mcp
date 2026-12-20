@@ -30,6 +30,14 @@ The MCP server loads each configured Master's OpenAPI document, filters eligible
 
 See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Development](docs/DEVELOPMENT.md), and [Progress](docs/PROGRESS.md).
 
+## Technology baseline
+
+- Java 21, matching the Java baseline used by Sui Master.
+- Maven for dependency and project management.
+- Official MCP Java SDK, pinned to the reviewed release version in the project POM.
+- No Spring Boot or Spring AI dependency in the initial server: the service is a focused protocol adapter, not another Master application.
+- Start with the broadly compatible MCP session-based protocol and Streamable HTTP/STDIO transports; keep the transport-facing tool handlers independent so protocol compatibility can be extended without changing Master API execution.
+
 ## Current status
 
 The repository is being initialized. The first milestone is the documented architecture and a minimal, safe JSON-API adaptation path. File transfer and uncommon schema constructs will be handled in later phases and must be reported as unsupported until implemented.
