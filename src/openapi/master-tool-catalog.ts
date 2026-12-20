@@ -3,7 +3,7 @@ import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprot
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { MasterHttpClient } from "../http/master-http-client.js";
-import { AuthManager, CredentialsInvalidError, CredentialsRequiredError } from "../auth/auth-manager.js";
+import { CredentialsInvalidError, CredentialsRequiredError } from "../auth/auth-manager.js";
 import { OpenApiDocumentLoader, type OpenApiDocument } from "./openapi-document-loader.js";
 import { OpenApiOperationScanner, type ScannedOperation } from "./openapi-operation-scanner.js";
 import {
@@ -21,6 +21,13 @@ type MasterCatalogStatus = {
   toolCount: number;
   message?: string;
 };
+
+type OperationDiagnostic = Readonly<{
+  identity: string;
+  status: "registered" | "excluded" | "skipped" | "unsupported";
+  reason?: string;
+  toolName?: string;
+}>;
 
 type PreparedTool = {
   masterId: string;
@@ -131,8 +138,9 @@ export class MasterToolCatalog {
   readonly #scanner = new OpenApiOperationScanner();
   readonly #prepared = new Map<string, PreparedTool[]>();
   readonly #statuses = new Map<string, MasterCatalogStatus>();
+  readonly #diagnostics = new Map<string, readonly OperationDiagnostic[]>();
 
-  constructor(registry: MasterRegistry, auth: AuthManager, http: MasterHttpClient) {
+  constructor(registry: MasterRegistry, http: MasterHttpClient) {
     this.#registry = registry;
     this.#http = http;
     this.#loader = new OpenApiDocumentLoader(registry, http);
@@ -145,23 +153,35 @@ export class MasterToolCatalog {
         const document = await this.#loader.load(master.id);
         const scanned = this.#scanner.scan(document);
         const prepared: PreparedTool[] = [];
+        const diagnostics: OperationDiagnostic[] = [];
         for (const operation of scanned) {
-          if (operation.status !== "eligible") continue;
+          if (operation.status !== "eligible") {
+            diagnostics.push({
+              identity: operation.identity,
+              status: operation.status === "excluded" ? "excluded" : "skipped",
+              ...(operation.reason ? { reason: operation.reason } : {})
+            });
+            continue;
+          }
           try {
+            const name = toolName(master.id, operation);
             prepared.push({
               masterId: master.id,
               document,
               operation,
               inputSchema: createInputSchema(document, operation),
               highRisk: isHighRisk(operation),
-              name: toolName(master.id, operation)
+              name
             });
+            diagnostics.push({ identity: operation.identity, status: "registered", toolName: name });
           } catch (error) {
-            console.error("[sui-mcp] 跳过不支持的 OpenAPI operation " + operation.identity + "：" +
-              (error instanceof Error ? error.message : "Schema 转换失败"));
+            const reason = error instanceof Error ? error.message : "Schema 转换失败";
+            diagnostics.push({ identity: operation.identity, status: "unsupported", reason });
+            console.error("[sui-mcp] 跳过不支持的 OpenAPI operation " + operation.identity + "：" + reason);
           }
         }
         this.#prepared.set(master.id, prepared);
+        this.#diagnostics.set(master.id, Object.freeze(diagnostics));
         this.#statuses.set(master.id, {
           masterId: master.id,
           masterName: master.name,
@@ -169,13 +189,14 @@ export class MasterToolCatalog {
           toolCount: prepared.length
         });
       } catch (error) {
-        this.#prepared.set(master.id, []);
+        const previousTools = this.#prepared.get(master.id) ?? [];
+        const previousDiagnostics = this.#diagnostics.get(master.id) ?? [];
         if (error instanceof CredentialsRequiredError) {
           this.#statuses.set(master.id, {
             masterId: master.id,
             masterName: master.name,
             status: "credentials_required",
-            toolCount: 0,
+            toolCount: previousTools.length,
             message: "尚未配置管理员凭证。请在本机终端执行：sui-mcp credentials set " + master.id
           });
         } else if (error instanceof CredentialsInvalidError) {
@@ -183,7 +204,7 @@ export class MasterToolCatalog {
             masterId: master.id,
             masterName: master.name,
             status: "credentials_invalid",
-            toolCount: 0,
+            toolCount: previousTools.length,
             message: "已保存的管理员凭证被 Master 拒绝。请重新录入：sui-mcp credentials set " + master.id
           });
         } else {
@@ -191,8 +212,9 @@ export class MasterToolCatalog {
             masterId: master.id,
             masterName: master.name,
             status: "error",
-            toolCount: 0,
-            message: error instanceof Error ? error.message : "OpenAPI 加载失败"
+            toolCount: previousTools.length,
+            message: (error instanceof Error ? error.message : "OpenAPI 加载失败")
+              + (previousTools.length > 0 ? "；已保留上一次可用的工具目录。" : "")
           });
         }
       }
@@ -210,6 +232,20 @@ export class MasterToolCatalog {
       }
     }
     return this.getStatuses();
+  }
+
+  getCapabilities(): readonly Readonly<{
+    masterId: string;
+    masterName: string;
+    status: MasterCatalogStatus["status"];
+    operations: readonly OperationDiagnostic[];
+  }>[] {
+    return Object.freeze(this.#registry.listEnabled().map((master) => ({
+      masterId: master.id,
+      masterName: master.name,
+      status: this.#statuses.get(master.id)?.status ?? "error",
+      operations: this.#diagnostics.get(master.id) ?? Object.freeze([])
+    })));
   }
 
   getStatuses(): readonly MasterCatalogStatus[] {
@@ -359,6 +395,21 @@ export class MasterToolCatalog {
         content: [{
           type: "text",
           text: outputText(this.getStatuses())
+        }]
+      })
+    );
+
+    server.registerTool(
+      "sui_master_capabilities",
+      {
+        title: "查看 Sui Master API 能力",
+        description: "列出每个 Master 的 OpenAPI operation 状态：已注册、已排除、已跳过或暂不支持，并给出原因。",
+        inputSchema: z.object({})
+      },
+      async () => ({
+        content: [{
+          type: "text",
+          text: outputText(this.getCapabilities())
         }]
       })
     );
