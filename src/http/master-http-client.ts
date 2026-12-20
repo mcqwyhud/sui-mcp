@@ -8,6 +8,8 @@ export type MasterHttpRequest = Readonly<{
   /** 已完成 Path 参数替换的相对路径；不得包含查询串或主机名。 */
   path: string;
   query?: Readonly<Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>>;
+  /** OpenAPI Header 参数；认证及安全请求头由客户端独占管理。 */
+  headers?: Readonly<Record<string, string>>;
   /** 仅允许 JSON 请求体。 */
   body?: unknown;
 }>;
@@ -47,11 +49,11 @@ export class MasterHttpClient {
     }
 
     const token = await this.#auth.getAccessToken(masterId);
-    let response = await this.#send(url, request.method, body, token);
+    let response = await this.#send(url, request.method, body, token, request.headers);
 
     if (response.status === 401) {
       const recoveredToken = await this.#auth.recoverAfterUnauthorized(masterId, token);
-      response = await this.#send(url, request.method, body, recoveredToken);
+      response = await this.#send(url, request.method, body, recoveredToken, request.headers);
     }
 
     return response;
@@ -94,12 +96,21 @@ export class MasterHttpClient {
     url: URL,
     method: MasterHttpMethod,
     body: string | undefined,
-    token: string
+    token: string,
+    customHeaders: Readonly<Record<string, string>> = {}
   ): Promise<MasterHttpResponse> {
     const headers: Record<string, string> = {
       Accept: "application/json",
       Authorization: "Bearer " + token
     };
+    for (const [name, value] of Object.entries(customHeaders)) {
+      if (!/^[!#$%&\x27*+.^_`|~0-9A-Za-z-]+$/.test(name)
+        || /^(authorization|proxy-authorization|cookie|host|content-length|connection)$/i.test(name)
+        || /[\\r\\n]/.test(value)) {
+        throw new Error("Master API 自定义请求头无效或包含受保护字段");
+      }
+      headers[name] = value;
+    }
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
     let response: Response;
