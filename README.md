@@ -37,13 +37,14 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 
 ## 当前状态
 
-仓库已迁移为 TypeScript / Node.js 工程骨架，并提供 Linux Bash 与 Windows PowerShell 一键部署脚本。Master 注册表、OpenAPI 自动适配和业务 Tools 尚未实现；文件传输和少见 Schema 结构在专用适配器完成前必须明确标记为不支持。
+已完成 TypeScript / Node.js 工程、Master 注册表、管理员认证、Windows/Linux 系统密钥库、安全凭证录入命令、OpenAPI Schema 转换、参数序列化、HTTP 请求构建和动态 MCP Tool 注册基础链路。文件传输、二进制接口和部分复杂 Schema 仍需专用适配器；项目尚未经过构建、测试或实机部署验证。
 
 ## 技术基线
 
 - TypeScript，运行于 Node.js LTS；当前部署基线为 Node.js 24 或更高 LTS 版本。
 - 使用官方 MCP TypeScript SDK v2，服务端依赖固定为 `@modelcontextprotocol/server` 2.6.0。
 - 使用 Zod 4 定义和校验 MCP Tool 输入 Schema，使用 TypeScript 严格类型检查。
+- 使用 `@napi-rs/keyring` 将管理员凭证保存到 Windows Credential Manager / Linux Secret Service；Linux 不可用 Secret Service 时明确失败，不回退到临时密钥环。
 - 第一版不引入 Web 框架、Spring 类框架或数据库；先使用 STDIO 传输，工具处理逻辑与传输层解耦。
 - 后续增加 Streamable HTTP 前，必须先完成客户端认证、Origin/Host 校验、TLS/反向代理约束、速率限制和会话主体绑定设计。
 - Linux 部署目标覆盖 x86_64 和 ARM64；Windows 首期目标为 x64，ARM64 需在对应设备上验证。部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
@@ -75,6 +76,16 @@ bash scripts/deploy.sh print-config
 Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
 STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户端能够启动该进程的主机上。把程序安装到远程 VPS 并不会自动提供远程 MCP 连接；远程连接将在未来 Streamable HTTP 阶段实现。
+
+## 首次配置管理员凭证
+
+1. 在 `config/masters.example.json` 基础上配置 Master 地址、启用状态和独立凭证引用，例如 `keyring:master/primary`。
+2. 安装后在本机终端执行 `sui-mcp credentials set primary`。
+3. 输入 AI 专用管理员用户名和密码；密码不会回显，也不会通过 MCP 对话传递。
+4. MCP 先向 Master 验证管理员登录，只有验证成功才写入操作系统密钥库。
+5. AI 客户端启动 MCP 后调用 `sui_master_status` 查看状态；录入凭证后调用 `sui_refresh_tools`，即可动态加载该 Master 的业务工具，无需重启 MCP。
+
+如果没有凭证，MCP 仍会提供状态和刷新工具，并提示本机录入命令。不要把管理员密码直接发送到 AI 聊天中。Linux 需要当前用户会话可访问 Secret Service（例如 GNOME Keyring 或 KWallet）。
 
 ## 开发约束
 
