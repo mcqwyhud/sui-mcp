@@ -72,10 +72,19 @@ export class MasterHttpClient {
   ): URL {
     const pathSegments = requestPath.split("/");
     const hasTraversal = pathSegments.some((segment) => {
-      let decoded: string;
-      try { decoded = decodeURIComponent(segment); } catch { return true; }
-      return FORBIDDEN_PATH_SEGMENTS.has(decoded) || decoded.includes("/") || decoded.includes("\\")
-        || /%(?:2e|2f|5c)/i.test(decoded);
+      let decoded = segment;
+      // 最多解码四轮，阻止 %2e、%252e 等多层编码绕过路径段检查。
+      for (let depth = 0; depth < 4; depth += 1) {
+        let next: string;
+        try { next = decodeURIComponent(decoded); } catch { return true; }
+        decoded = next;
+        if (FORBIDDEN_PATH_SEGMENTS.has(decoded) || decoded.includes("/") || decoded.includes("\\")) {
+          return true;
+        }
+        if (!decoded.includes("%")) return false;
+      }
+      // 仍含百分号说明可能存在更深层编码；不接受不透明的路径编码。
+      return decoded.includes("%");
     });
     if (!requestPath.startsWith("/") || requestPath.startsWith("//")
       || /[?#\\]/.test(requestPath) || hasTraversal) {
