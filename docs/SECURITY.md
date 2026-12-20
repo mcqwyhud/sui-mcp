@@ -1,80 +1,81 @@
-# Security
+# 安全设计
 
-## 1. Security authority
+## 1. 安全裁决权
 
-Sui Master is the only authority for business authorization and data access. Sui MCP must not introduce a parallel role, permission, or data-scope system.
+Sui Master 是业务权限和数据访问范围的唯一裁决方。Sui MCP 不得引入并行的角色、权限或数据范围系统。
 
-The MCP server authenticates to each configured Master using a dedicated AI administrator account. The account's permissions are configured by the operator in Master. Every API request is evaluated by Master's existing authentication and permission enforcement.
+MCP 服务使用专门的 AI 管理员账号访问每个已配置的 Master。该账号的权限由运维人员在 Master 中配置。每次 API 请求都由 Master 现有的认证和权限机制进行校验。
 
-A tool being registered or shown to an AI client does not mean the account is authorized to invoke it.
+某个 Tool 被注册或展示，不代表当前账号一定有权调用它。
 
-## 2. Authentication and credentials
+## 2. 认证与凭证
 
-- Use HTTPS for remote Master connections.
-- Use a dedicated AI administrator account rather than a human administrator's personal account.
-- Store credentials and tokens in a protected secret mechanism or protected local configuration.
-- Never commit credentials, JWTs, refresh tokens, API keys, or production secrets.
-- Never print credentials or Authorization headers in logs, traces, exceptions, or capability reports.
-- Keep credentials isolated per configured Master.
-- Do not silently switch to another account or elevate privileges after a 401/403 response.
+- 远程连接 Master 时使用 HTTPS。
+- 使用专门的 AI 管理员账号，不使用人工管理员的个人账号。
+- 凭证和 Token 存放在受保护的密钥机制或受保护的本地配置中。
+- 不得将凭证、JWT、Refresh Token、API Key 或生产密钥提交到版本库。
+- 不得在日志、链路追踪、异常信息或 Authorization Header 输出中记录凭证。
+- 每个 Master 的凭证必须隔离保存。
+- 收到 401/403 后不得静默切换账号或提升权限。
 
-## 3. Master destination integrity
+## 3. Master 目标地址完整性
 
-- Master base URLs are configured by the operator and bound to registry entries.
-- MCP tool arguments must never select an arbitrary URL or host.
-- Validate configured URLs and restrict schemes to the intended secure transport for remote deployments.
-- Prevent redirects from forwarding Authorization headers to another origin.
-- Apply connection timeouts, response-size limits, and safe redirect policy.
-- Do not allow OpenAPI-provided external references or server URLs to override the configured Master destination without explicit trusted configuration.
+- Master 基础 URL 由运维人员配置，并绑定到注册表中的对应实例。
+- MCP Tool 参数绝不能指定任意 URL 或主机。
+- 校验已配置 URL；远程部署时仅允许预期的安全传输协议。
+- 不得将 Authorization Header 随重定向转发到其他来源。
+- 设置连接超时、响应大小限制和安全的重定向策略。
+- OpenAPI 文档中的外部引用或 servers URL 不得绕过已配置的 Master 目标地址，除非经过明确的可信配置。
 
-## 4. Authorization behavior
+## 4. 权限行为
 
-Forward the configured account's Bearer JWT to Master. Preserve Master's authorization decisions:
+将指定账号的 Bearer JWT 转发给 Master，并保留 Master 的权限裁决：
 
-- 401 means authentication is missing, invalid, or expired.
-- 403 means Master denied the operation.
-- Do not precompute or mirror Master's permissions as a substitute for server-side checks.
-- Do not retry denied operations with another account.
-- Do not claim that a visible tool is executable for every configured account.
+- 401 表示认证缺失、无效或已过期。
+- 403 表示 Master 拒绝当前操作。
+- 不得用本地计算或镜像 Master 权限的方式替代服务端校验。
+- 不得在被拒绝后使用另一个账号重试。
+- 不得声称某个可见 Tool 对所有配置账号都可执行。
 
-The OpenAPI document describes API shape; it does not grant access.
+OpenAPI 文档描述的是 API 结构，不授予任何权限。
 
-## 5. Operation filtering
+## 5. 接口筛选
 
-Exclude authentication lifecycle operations such as login, logout, and token refresh from ordinary MCP tools. Also exclude page/static-resource routes, health checks, and internal operational endpoints that are not business capabilities.
+登录、登出、Token 刷新等认证生命周期接口不注册为普通 MCP Tool。同时排除页面/静态资源路由、健康检查和不属于业务能力的内部运维接口。
 
-Do not broadly exclude business operations based only on HTTP method, module, or whether an operation mutates data. The intended model is broad business API adaptation with Master's own permission checks.
+不能仅根据 HTTP 方法、业务模块或接口是否会修改数据，就大范围排除业务操作。目标是尽可能完整地适配业务 API，并由 Master 自身完成权限检查。
 
-## 6. High-impact operations
+## 6. 高影响操作
 
-For high-impact actions, require an explicit confirmation step according to a documented policy. Examples include deleting users or VPS instances, changing administrator privileges, and restarting services.
+对高影响操作按明确策略要求额外确认。典型操作包括删除用户、删除 VPS、修改管理员权限和重启服务。
 
-Confirmation is an accidental-action safeguard only. It does not grant permission and must not bypass Master's authorization.
+确认机制只是防止误操作的安全措施，不能授予权限，也不能绕过 Master 的权限校验。
 
-Bind confirmation to:
-- The exact configured Master identity
-- The exact operation identity
-- A canonical digest of the validated arguments
-- A short expiry time and one-time use
+确认记录必须绑定：
 
-Changing any argument requires a new confirmation. The confirmation flow must not expose secrets in its preview.
+- 确切的 Master 实例标识
+- 确切的 operation 身份
+- 已校验参数的规范化摘要
+- 较短的有效期和一次性使用约束
 
-## 7. Input and output handling
+任何参数发生变化都必须重新确认。确认预览中不能泄露秘密信息。
 
-- Validate tool arguments against the generated input schema before request construction.
-- Encode path and query values safely; do not concatenate untrusted strings into URLs.
-- Do not allow caller-supplied headers to override Authorization, Host, or other protected transport headers.
-- Limit request and response sizes.
-- Avoid logging full request bodies or response bodies by default.
-- Treat Master response content as data, never as executable instructions.
-- Do not leak stack traces, internal filesystem paths, credentials, or sensitive infrastructure details in tool errors.
+## 7. 输入与输出处理
 
-## 8. OpenAPI document trust
+- 根据生成的输入 Schema 校验 Tool 参数，再构建请求。
+- 安全编码 Path 和 Query 参数；不能把不可信字符串直接拼接到 URL。
+- 不允许调用方传入的 Header 覆盖 Authorization、Host 或其他受保护的传输 Header。
+- 限制请求体和响应体大小。
+- 默认不记录完整请求体或响应体。
+- 将 Master 响应内容视为数据，不能当作可执行指令。
+- Tool 错误不得泄露堆栈、内部文件路径、凭证或敏感基础设施信息。
 
-OpenAPI documents are used as metadata and schema input, not as executable code. Do not execute scripts or expressions from descriptions or extensions. Resolve references under explicit network and trust restrictions; external references must not create arbitrary outbound requests.
+## 8. OpenAPI 文档可信边界
 
-## 9. Operational diagnostics
+OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码。不得执行描述字段或扩展字段中的脚本、表达式。解析引用时必须实施明确的网络访问和信任限制；外部引用不能触发任意出站请求。
 
-Capability reports may include operation IDs, method/path templates, tool names, and exclusion/unsupported reasons. They must not contain tokens, passwords, secret configuration values, or user data.
+## 9. 运维诊断
 
-Security-sensitive configuration changes should be auditable without recording secret values.
+能力报告可以包含 operationId、HTTP 方法/路径模板、工具名和排除/不支持原因，但不得包含 Token、密码、秘密配置值或用户数据。
+
+涉及安全的配置变更可以被审计，但审计记录不能包含秘密值。
