@@ -127,10 +127,11 @@ function containsSensitiveSchema(
 }
 
 function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
-  if (operation.method === "get") return false;
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
   if (operation.method === "delete"
-    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic)) {
+    || (operation.method !== "get"
+      && /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic))
+    || /(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(operation.path)) {
     return true;
   }
 
