@@ -376,7 +376,12 @@ export class MasterToolCatalog {
               destructive: isDestructive(operation),
               name
             });
-            diagnostics.push({ identity: operation.identity, status: "registered", toolName: name });
+            diagnostics.push({
+              identity: operation.identity,
+              status: "registered",
+              toolName: name,
+              ...(operation.reason ? { reason: operation.reason } : {})
+            });
           } catch (error) {
             const reason = error instanceof Error ? error.message : "Schema 转换失败";
             diagnostics.push({ identity: operation.identity, status: "unsupported", reason });
