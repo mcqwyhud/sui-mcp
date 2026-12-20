@@ -82,7 +82,7 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 
 ### ResponseMapper（响应转换器）
 
-将 Master 成功响应转换为 MCP Tool 结果。尽可能保留有用的结构化 JSON。将 HTTP 错误映射为简洁、可操作的工具错误，但不能泄露 Token、堆栈信息、内部主机细节或敏感响应字段。
+将 Master 成功响应转换为 MCP Tool 结果，保留有用的 JSON 结构。401/403 使用明确的认证/权限错误；4xx 错误仅返回状态码、业务 code/message 等有限信息；5xx 隐藏服务端响应体，避免泄露堆栈和内部基础设施细节。
 
 ### RiskConfirmation（高风险操作确认）
 
