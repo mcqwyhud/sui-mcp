@@ -62,12 +62,14 @@ export function buildOperationRequest(
 
   const method = scanned.method.toUpperCase() as OpenApiOperationRequest["method"];
   let requestBodyRequired = false;
+  let requestContentType: string | undefined;
   const hasRequestBody = scanned.operation.requestBody !== undefined;
   let normalizedInput: Readonly<Record<string, unknown>> = validatedInput;
 
   if (hasRequestBody) {
     const converted = convertOpenApiRequestBody(scanned.operation.requestBody, document);
     requestBodyRequired = converted.required;
+    requestContentType = converted.mediaType;
     const bodyValue = validatedInput.body;
     if (bodyValue === undefined) {
       if (requestBodyRequired) {
