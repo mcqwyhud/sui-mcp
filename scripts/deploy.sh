@@ -73,17 +73,23 @@ ensure_node() {
 }
 
 write_launcher() {
-  mkdir -p "$BIN_DIR"
-  local node_bin_dir
+  mkdir -p "$BIN_DIR" || return 1
+  local node_bin_dir temp_launcher
   node_bin_dir="$(dirname "$NODE_BIN")"
-  cat > "$COMMAND_PATH" <<EOF
+  temp_launcher="$(mktemp "$BIN_DIR/.sui-mcp.XXXXXX")" || return 1
+  if ! cat > "$temp_launcher" <<EOF
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export PATH="$node_bin_dir:\$PATH"
 export SUI_MCP_CONFIG="$CONFIG_FILE"
 exec node "$APP_DIR/dist/index.js" "\$@"
 EOF
-  chmod 755 "$COMMAND_PATH"
+  then
+    rm -f "$temp_launcher"
+    return 1
+  fi
+  chmod 755 "$temp_launcher" || { rm -f "$temp_launcher"; return 1; }
+  mv -f "$temp_launcher" "$COMMAND_PATH" || { rm -f "$temp_launcher"; return 1; }
 }
 
 install_app() {
@@ -120,18 +126,52 @@ install_app() {
     fi
     fail "新版本安装失败，未覆盖原有安装。"
   fi
-  rm -rf "$backup_app"
-  write_launcher
 
-  mkdir -p "$CONFIG_DIR"
+  # 启动器与配置初始化也属于安装事务；全部成功前保留旧版本备份。
+  if ! write_launcher; then
+    rm -rf "$APP_DIR"
+    if [[ -d "$backup_app" ]]; then
+      mv "$backup_app" "$APP_DIR" || fail "启动器写入失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+    else
+      rm -f "$COMMAND_PATH"
+    fi
+    fail "启动器写入失败，已回滚程序目录。"
+  fi
+
+  if ! mkdir -p "$CONFIG_DIR"; then
+    rm -rf "$APP_DIR"
+    if [[ -d "$backup_app" ]]; then
+      mv "$backup_app" "$APP_DIR" || fail "配置初始化失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+    else
+      rm -f "$COMMAND_PATH"
+    fi
+    fail "无法创建配置目录，已回滚程序目录。"
+  fi
   if [[ ! -f "$CONFIG_FILE" ]]; then
-    cp "$SCRIPT_ROOT/config/masters.example.json" "$CONFIG_FILE"
-    chmod 600 "$CONFIG_FILE"
+    if ! cp "$SCRIPT_ROOT/config/masters.example.json" "$CONFIG_FILE"; then
+      rm -rf "$APP_DIR"
+      if [[ -d "$backup_app" ]]; then
+        mv "$backup_app" "$APP_DIR" || fail "配置初始化失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+      else
+        rm -f "$COMMAND_PATH"
+      fi
+      fail "创建初始配置失败，已回滚程序目录。"
+    fi
     log "已创建初始配置：$CONFIG_FILE"
   else
     log "保留现有配置：$CONFIG_FILE"
   fi
-  chmod 600 "$CONFIG_FILE"
+  if ! chmod 600 "$CONFIG_FILE"; then
+    rm -rf "$APP_DIR"
+    if [[ -d "$backup_app" ]]; then
+      mv "$backup_app" "$APP_DIR" || fail "配置权限设置失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+    else
+      rm -f "$COMMAND_PATH"
+    fi
+    fail "无法设置配置文件权限，已回滚程序目录。"
+  fi
+
+  rm -rf "$backup_app"
   log "安装完成：$COMMAND_PATH"
   log "运行该命令即可启动 STDIO MCP 进程。"
 }
