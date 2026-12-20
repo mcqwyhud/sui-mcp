@@ -39,6 +39,22 @@ const MasterConfigSchema = z.object({
       message: "baseUrl 不得包含账号、密码、查询参数或片段"
     });
   }
+
+  if (master.credentialRef.startsWith("keyring:")
+    && master.credentialRef !== "keyring:master/" + master.id) {
+    context.addIssue({
+      code: "custom",
+      path: ["credentialRef"],
+      message: "每个 Master 必须使用独立引用 keyring:master/<master-id>"
+    });
+  } else if (!master.credentialRef.startsWith("keyring:")
+    && !master.credentialRef.startsWith("env:")) {
+    context.addIssue({
+      code: "custom",
+      path: ["credentialRef"],
+      message: "凭证引用仅支持 keyring: 或 env: 类型"
+    });
+  }
 });
 
 const MasterRegistryConfigSchema = z.object({
