@@ -23,7 +23,8 @@
 - [x] 增加带 schemaVersion 的 Master 注册表配置结构和严格校验。
 - [x] 增加 MasterRegistry，只向调用方提供已启用的 Master。
 - [x] 增加 CredentialProvider 抽象和环境变量引用实现；系统密钥库 Provider 尚未实现。
-- [x] 根据 Master 真实登录/刷新接口实现 AuthManager，按 Master 隔离 JWT 会话并合并并发认证请求。
+- [x] 根据 Master 真实管理员登录/刷新接口实现 AuthManager，使用 AI 专用管理员账号，按 Master 隔离管理员 JWT 会话并合并并发认证请求。
+- [x] 确认 Master 默认 JWT 有效期为 5 分钟；刷新窗口为过期前 30 分钟，两者不是同一个时间设置。
 - [x] 按 Master JWT `iat`/`exp` 安排刷新；刷新失败重新登录，401 恢复与 403 不重试规则已实现接口边界。
 - [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
 - [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
@@ -44,7 +45,7 @@
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
 
-Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 已按 Master 隔离内存 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。
+Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 使用管理员账号认证，已按 Master 隔离内存管理员 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新（默认 5 分钟有效期下约每 4 分钟刷新一次）；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。
 
 业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
 
