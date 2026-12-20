@@ -79,7 +79,7 @@ STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户�
 
 ## 首次配置管理员凭证
 
-1. 在 `config/masters.example.json` 基础上配置 Master 地址、启用状态和独立凭证引用，例如 `keyring:master/primary`。
+1. 编辑部署后用户配置目录中的 `masters.json`（初始内容来自 `config/masters.example.json`），设置 Master 地址、`enabled: true` 和独立凭证引用，例如 `keyring:master/primary`。
 2. 安装后在本机终端执行 `sui-mcp credentials set primary`。
 3. 输入 AI 专用管理员用户名和密码；密码不会回显，也不会通过 MCP 对话传递。
 4. MCP 先向 Master 验证管理员登录，只有验证成功才写入操作系统密钥库。
