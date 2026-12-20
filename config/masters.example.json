@@ -3,10 +3,18 @@
   "masters": [
     {
       "id": "primary",
-      "name": "示例 Master（请替换）",
-      "baseUrl": "https://master.example.invalid",
+      "name": "主 Master（请替换为实际名称）",
+      "baseUrl": "https://master.example.com:8443",
       "enabled": false,
       "credentialRef": "keyring:master/primary",
+      "openApiPath": "/v3/api-docs"
+    },
+    {
+      "id": "secondary",
+      "name": "备用 Master（示例，可删除）",
+      "baseUrl": "https://192.0.2.10:9443/sui",
+      "enabled": false,
+      "credentialRef": "keyring:master/secondary",
       "openApiPath": "/v3/api-docs"
     }
   ]
