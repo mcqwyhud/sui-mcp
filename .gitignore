@@ -1,0 +1,18 @@
+# Maven
+target/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Local runtime configuration and secrets
+.env
+.env.*
+config/masters.json
+config/secrets/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
