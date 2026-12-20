@@ -68,7 +68,7 @@ function Ensure-Node {
     try {
         Write-Log "从 Node.js 官方发行源下载 v$NodeMajor LTS。"
         $ChecksumsPath = Join-Path $TempDir "SHASUMS256.txt"
-        Invoke-WebRequest -Uri "$BaseUrl/SHASUMS256.txt" -OutFile $ChecksumsPath
+        Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/SHASUMS256.txt" -OutFile $ChecksumsPath
         $ArchiveName = "node-v$NodeMajor.0.0-win-$Arch.zip"
         $ChecksumLine = Get-Content $ChecksumsPath | Where-Object { $_ -match "node-v\d+\.\d+\.\d+-win-$Arch\.zip$" } | Select-Object -Last 1
         if (-not $ChecksumLine) {
@@ -78,7 +78,7 @@ function Ensure-Node {
         $ExpectedHash = $ChecksumParts[0]
         $ArchiveName = $ChecksumParts[-1]
         $ArchivePath = Join-Path $TempDir $ArchiveName
-        Invoke-WebRequest -Uri "$BaseUrl/$ArchiveName" -OutFile $ArchivePath
+        Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/$ArchiveName" -OutFile $ArchivePath
         $ActualHash = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($ActualHash -ne $ExpectedHash.ToLowerInvariant()) {
             Stop-WithError "Node.js 安装包 SHA-256 校验失败。"
