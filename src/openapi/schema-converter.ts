@@ -17,7 +17,7 @@ function escapePointerSegment(value: string): string {
   return value.replace(/~/g, "~0").replace(/\//g, "~1");
 }
 
-function resolveLocalReference(document: JsonObject, reference: string): unknown {
+export function resolveOpenApiLocalReference(document: JsonObject, reference: string): unknown {
   if (!reference.startsWith("#/")) {
     throw new UnsupportedOpenApiSchemaError(
       `暂不支持 OpenAPI 外部引用：${reference}`
@@ -127,7 +127,7 @@ function convert(
     if (referenceStack.has(reference)) {
       throw new UnsupportedOpenApiSchemaError(`检测到循环 Schema 引用：${reference}`);
     }
-    const target = resolveLocalReference(document, reference);
+    const target = resolveOpenApiLocalReference(document, reference);
     const nextStack = new Set(referenceStack);
     nextStack.add(reference);
     return convert(target, document, nextStack, depth + 1);
@@ -272,4 +272,88 @@ export function convertOpenApiParameterObject(
     }
   }
   return z.object(shape).strict();
+}
+
+
+export type ConvertedOpenApiRequestBody = Readonly<{
+  schema: z.ZodType;
+  required: boolean;
+  mediaType: string;
+}>;
+
+/**
+ * 解析 operation 的 requestBody。第一阶段只接受 application/json 或
+ * application/*+json；multipart、表单和二进制内容必须交由专用执行器处理。
+ */
+export function convertOpenApiRequestBody(
+  requestBody: unknown,
+  document: JsonObject
+): ConvertedOpenApiRequestBody {
+  let definition = requestBody;
+  const seen = new Set<string>();
+
+  while (isObject(definition) && typeof definition.$ref === "string") {
+    const reference = definition.$ref;
+    if (seen.has(reference)) {
+      throw new UnsupportedOpenApiSchemaError(\`检测到循环 requestBody 引用：\${reference}\`);
+    }
+    seen.add(reference);
+    definition = resolveOpenApiLocalReference(document, reference);
+  }
+
+  if (!isObject(definition)) {
+    throw new UnsupportedOpenApiSchemaError("requestBody 必须是对象或有效的本地引用");
+  }
+  if (!isObject(definition.content)) {
+    throw new UnsupportedOpenApiSchemaError("requestBody 缺少 content 媒体类型定义");
+  }
+
+  const mediaTypes = Object.keys(definition.content);
+  const selectedMediaType = mediaTypes.find((item) => item.toLowerCase() === "application/json")
+    ?? mediaTypes.find((item) => /^application\/[a-z0-9.+-]+\+json$/i.test(item));
+
+  if (!selectedMediaType) {
+    throw new UnsupportedOpenApiSchemaError(
+      \`requestBody 不包含受支持的 JSON 媒体类型：\${mediaTypes.join(", ") || "无"}\`
+    );
+  }
+
+  const mediaDefinition = definition.content[selectedMediaType];
+  if (!isObject(mediaDefinition) || !("schema" in mediaDefinition)) {
+    throw new UnsupportedOpenApiSchemaError("JSON requestBody 媒体类型缺少 schema");
+  }
+
+  return Object.freeze({
+    schema: convertOpenApiSchema(mediaDefinition.schema, document),
+    required: definition.required === true,
+    mediaType: selectedMediaType
+  });
+}
+
+/**
+ * OpenAPI Parameter Object 可通过 $ref 引用；解析后再转换其 name/in/schema。
+ * 参数级 $ref 仅支持本地 JSON Pointer，且循环引用显式拒绝。
+ */
+export function resolveOpenApiParameters(
+  parameters: readonly unknown[],
+  document: JsonObject
+): readonly JsonObject[] {
+  return Object.freeze(parameters.map((parameter) => {
+    let current = parameter;
+    const seen = new Set<string>();
+
+    while (isObject(current) && typeof current.$ref === "string") {
+      const reference = current.$ref;
+      if (seen.has(reference)) {
+        throw new UnsupportedOpenApiSchemaError(\`检测到循环 Parameter 引用：\${reference}\`);
+      }
+      seen.add(reference);
+      current = resolveOpenApiLocalReference(document, reference);
+    }
+
+    if (!isObject(current)) {
+      throw new UnsupportedOpenApiSchemaError("Parameter 引用未解析为对象");
+    }
+    return current;
+  }));
 }
