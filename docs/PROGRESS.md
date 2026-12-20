@@ -20,6 +20,12 @@
 
 ## 已完成
 
+- [x] 增加带 schemaVersion 的 Master 注册表配置结构和严格校验。
+- [x] 增加 MasterRegistry，只向调用方提供已启用的 Master。
+- [x] 增加 CredentialProvider 抽象和环境变量引用实现；系统密钥库 Provider 尚未实现。
+- [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
+- [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
+
 - [x] README 更新为 TypeScript 技术基线。
 - [x] 架构文档更新运行时、SDK、STDIO 和部署设计。
 - [x] 开发规范增加 TypeScript、密钥保护和部署脚本约束。
@@ -41,11 +47,12 @@
 ## 下一步计划
 
 1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
-2. 设计 Master 注册表和每个 Master 独立的凭证配置。
-3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
-4. 实现通用 JSON HTTP Executor、响应转换和错误映射。
-5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
-6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
+2. 对接 Master 登录接口契约，实现 AuthManager 与按 Master 隔离的内存 Token 缓存。
+3. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
+4. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
+5. 实现通用 JSON HTTP Executor、响应转换和错误映射。
+6. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
+7. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
 
 ## 验证记录
 
