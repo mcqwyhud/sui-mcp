@@ -295,11 +295,12 @@ export class AuthManager {
 
   #readJwtTimes(token: string): { issuedAt: number; expiresAt: number } {
     const parts = token.split(".");
-    if (parts.length !== 3 || !parts[1]) throw new Error("Master 返回的 JWT 格式无效");
+    const payloadPart = parts[1];
+    if (parts.length !== 3 || !payloadPart) throw new Error("Master 返回的 JWT 格式无效");
 
     let payload: unknown;
     try {
-      payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
     } catch {
       throw new Error("Master 返回的 JWT Payload 无法解析");
     }
