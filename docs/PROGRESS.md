@@ -43,7 +43,9 @@
 - [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
 
 - [x] 新增 OpenAPI Schema → Zod 转换器基础版：支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、必填字段、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf；参数对象支持 path/query/header 分组，并禁止 Tool 控制 Authorization/Cookie/Host。
-- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 差异、参数级 `$ref`、requestBody 媒体类型、discriminator、对象属性数量约束和更多边界情况；尚未构建或测试，不能视为生产就绪。
+- [x] 增加 RequestBody 转换：支持 `application/json` 和 `application/*+json`，解析 RequestBody 本地 `$ref`，保留 required 与媒体类型；非 JSON 媒体类型明确标记为暂不支持。
+- [x] 增加 Parameter Object 本地 `$ref` 解析，并接入参数对象转换流程。
+- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 差异、discriminator、对象属性数量约束、参数 style/explode 序列化和更多边界情况；尚未构建或测试，不能视为生产就绪。
 
 ## 当前实现状态
 
@@ -53,13 +55,13 @@ Master 注册表配置模型、JSON 加载校验、启用实例索引、Credenti
 
 MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
 
-OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。OpenApiOperationScanner 已实现基础 operation 枚举、非业务路径排除、缺失/重复 operationId 诊断；尚未实现参数/Schema 解析转换、缓存和动态 Tool 注册。文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。OpenApiOperationScanner 已实现基础 operation 枚举、非业务路径排除、缺失/重复 operationId 诊断。Schema 转换器现已支持常见 JSON Schema 结构、Parameter 本地引用和 JSON RequestBody 本地引用；尚未与 Scanner/Tool 注册流程集成，参数 style/explode 序列化、缓存和动态 Tool 注册仍待实现。文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
 1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
 2. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
-3. 完善 operation 筛选规则，解析 Path/Query/RequestBody 和 Schema，生成能力报告。
+3. 完善 operation 筛选规则，补齐 OpenAPI Schema/RequestBody 边界、参数序列化和能力报告。
 4. 将 MasterHttpClient 接入 Tool 执行链路，补充参数映射、响应转换和错误映射。
 5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
 6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
