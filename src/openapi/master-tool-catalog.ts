@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ElicitResultSchema } from "@modelcontextprotocol/server";
+import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { MasterHttpClient } from "../http/master-http-client.js";
@@ -259,34 +259,40 @@ export class MasterToolCatalog {
             async (input, extra) => {
               try {
                 if (tool.highRisk) {
-                  const confirmation = await extra.sendRequest({
-                    method: "elicitation/create",
-                    params: {
-                      mode: "form",
-                      message: "高风险操作确认\nMaster：" + (this.#registry.get(tool.masterId)?.name ?? tool.masterId)
-                        + "\n操作：" + tool.operation.method.toUpperCase() + " " + tool.operation.path
-                        + "\n说明：" + (tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity)
-                        + "\n参数（敏感字段已隐藏）：\n" + outputText(redactForConfirmation(input))
-                        + "\n\n只有在你明确同意执行这项操作时才选择确认。",
-                      requestedSchema: {
-                        type: "object",
-                        properties: {
-                          confirm: {
-                            type: "boolean",
-                            title: "确认执行",
-                            description: "确认后将立即向指定 Master 发送该操作。"
-                          }
-                        },
-                        required: ["confirm"]
-                      }
-                    }
-                  }, ElicitResultSchema);
-
-                  if (confirmation.action !== "accept" || confirmation.content?.confirm !== true) {
+                  const confirmationSchema = z.object({
+                    confirm: z.boolean().meta({ title: "确认执行" })
+                  });
+                  const priorResponse = inputResponse(extra.mcpReq.inputResponses, "risk_confirmation");
+                  if (priorResponse.kind === "elicit" && priorResponse.action !== "accept") {
                     return {
                       isError: true,
-                      content: [{ type: "text", text: "用户未明确确认，高风险操作未执行。" }]
+                      content: [{ type: "text", text: "用户取消或拒绝确认，高风险操作未执行。" }]
                     };
+                  }
+                  const confirmation = acceptedContent(
+                    extra.mcpReq.inputResponses,
+                    "risk_confirmation",
+                    confirmationSchema
+                  );
+                  if (confirmation?.confirm !== true) {
+                    if (priorResponse.kind === "elicit" && priorResponse.action === "accept") {
+                      return {
+                        isError: true,
+                        content: [{ type: "text", text: "用户未勾选确认，高风险操作未执行。" }]
+                      };
+                    }
+                    return inputRequired({
+                      inputRequests: {
+                        risk_confirmation: inputRequired.elicit({
+                          message: "高风险操作确认\nMaster：" + (this.#registry.get(tool.masterId)?.name ?? tool.masterId)
+                            + "\n操作：" + tool.operation.method.toUpperCase() + " " + tool.operation.path
+                            + "\n说明：" + (tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity)
+                            + "\n参数（敏感字段已隐藏）：\n" + outputText(redactForConfirmation(input))
+                            + "\n\n只有在你明确同意执行这项操作时才选择确认。",
+                          requestedSchema: confirmationSchema
+                        })
+                      }
+                    });
                   }
                 }
 
