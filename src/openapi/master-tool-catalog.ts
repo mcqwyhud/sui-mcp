@@ -205,17 +205,17 @@ export class MasterToolCatalog {
   }
 
   register(server: McpServer): void {
-    const registered = new Set<string>();
+    const registered = new Map<string, ReturnType<McpServer["registerTool"]>>();
     const registerPrepared = () => {
+      for (const handle of registered.values()) handle.remove();
+      registered.clear();
       for (const tools of this.#prepared.values()) {
         for (const tool of tools) {
-          if (registered.has(tool.name)) continue;
-          registered.add(tool.name);
           const summary = tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity;
           const riskNote = tool.highRisk
             ? " 高风险操作：执行前必须向用户说明影响并取得明确确认。"
             : "";
-          server.registerTool(
+          const handle = server.registerTool(
             tool.name,
             {
               title: summary.slice(0, 120),
@@ -282,6 +282,7 @@ export class MasterToolCatalog {
               }
             }
           );
+          registered.set(tool.name, handle);
         }
       }
     };
