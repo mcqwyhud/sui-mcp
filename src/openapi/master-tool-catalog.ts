@@ -288,7 +288,7 @@ function redactForConfirmation(value: unknown, depth = 0): unknown {
   if (!isRecord(value)) return value;
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
-    result[key] = /(password|passwd|token|secret|credential|api.?key|private.?key)/i.test(key)
+    result[key] = /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(key)
       ? "[已隐藏]"
       : redactForConfirmation(item, depth + 1);
   }
