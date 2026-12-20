@@ -173,10 +173,27 @@ function Install-App {
             Pop-Location
         }
 
-        if (Test-Path $AppDir) {
-            Remove-Item $AppDir -Recurse -Force
+        # 保留旧版本备份；新目录切换失败时恢复旧版本。
+        $BackupDir = Join-Path $InstallRoot ("app.backup." + [guid]::NewGuid().ToString("N"))
+        $HadPrevious = Test-Path $AppDir
+        if ($HadPrevious) {
+            Move-Item $AppDir $BackupDir
         }
-        Move-Item $StageDir $AppDir
+        try {
+            Move-Item $StageDir $AppDir
+        } catch {
+            if ($HadPrevious -and (Test-Path $BackupDir)) {
+                try {
+                    Move-Item $BackupDir $AppDir
+                } catch {
+                    Stop-WithError "新版本安装失败，且旧版本恢复失败；旧版本备份位于：$BackupDir"
+                }
+            }
+            throw
+        }
+        if (Test-Path $BackupDir) {
+            Remove-Item $BackupDir -Recurse -Force
+        }
     } finally {
         if (Test-Path $StageDir) {
             Remove-Item $StageDir -Recurse -Force
