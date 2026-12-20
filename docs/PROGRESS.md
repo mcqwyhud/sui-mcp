@@ -19,7 +19,9 @@
 - Maven project.
 - Official MCP Java SDK 2.2.1 (pinned; no floating version).
 - No Spring Boot/Spring AI in the initial adapter.
-- Initial transport target: established session-based MCP over Streamable HTTP, plus STDIO for local clients. Keep tool logic transport-independent; consider the newer stateless protocol when client compatibility requires it.
+- Initial transport: STDIO, so the first milestone does not expose a network listener.
+- Remote Streamable HTTP is a later deployment mode and requires inbound authentication, Origin/Host validation, TLS/reverse-proxy assumptions, rate limits, and session-to-principal binding before exposure.
+- Keep tool logic transport-independent; consider the newer stateless protocol when client compatibility requires it.
 
 ## Current implementation status
 
