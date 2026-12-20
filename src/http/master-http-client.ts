@@ -64,9 +64,14 @@ export class MasterHttpClient {
     requestPath: string,
     query?: MasterHttpRequest["query"]
   ): URL {
+    const pathSegments = requestPath.split("/");
+    const hasTraversal = pathSegments.some((segment) => {
+      let decoded: string;
+      try { decoded = decodeURIComponent(segment); } catch { return true; }
+      return FORBIDDEN_PATH_SEGMENTS.has(decoded);
+    });
     if (!requestPath.startsWith("/") || requestPath.startsWith("//")
-      || /[?#\\]/.test(requestPath)
-      || requestPath.split("/").some((segment) => FORBIDDEN_PATH_SEGMENTS.has(segment))) {
+      || /[?#\\]/.test(requestPath) || hasTraversal) {
       throw new Error("Master API 路径无效");
     }
 
