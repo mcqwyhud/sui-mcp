@@ -111,7 +111,7 @@ export class MasterHttpClient {
     for (const [name, value] of Object.entries(customHeaders)) {
       if (!/^[!#$%&\x27*+.^_`|~0-9A-Za-z-]+$/.test(name)
         || /^(authorization|proxy-authorization|cookie|host|content-length|connection)$/i.test(name)
-        || /[\r\n]/.test(value) {
+        || /[\r\n]/.test(value)) {
         throw new Error("Master API 自定义请求头无效或包含受保护字段");
       }
       headers[name] = value;
