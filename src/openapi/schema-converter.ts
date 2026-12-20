@@ -295,7 +295,7 @@ export function convertOpenApiRequestBody(
   while (isObject(definition) && typeof definition.$ref === "string") {
     const reference = definition.$ref;
     if (seen.has(reference)) {
-      throw new UnsupportedOpenApiSchemaError(\`检测到循环 requestBody 引用：\${reference}\`);
+      throw new UnsupportedOpenApiSchemaError(`检测到循环 requestBody 引用：${reference}`);
     }
     seen.add(reference);
     definition = resolveOpenApiLocalReference(document, reference);
@@ -314,7 +314,7 @@ export function convertOpenApiRequestBody(
 
   if (!selectedMediaType) {
     throw new UnsupportedOpenApiSchemaError(
-      \`requestBody 不包含受支持的 JSON 媒体类型：\${mediaTypes.join(", ") || "无"}\`
+      `requestBody 不包含受支持的 JSON 媒体类型：${mediaTypes.join(", ") || "无"}`
     );
   }
 
@@ -345,7 +345,7 @@ export function resolveOpenApiParameters(
     while (isObject(current) && typeof current.$ref === "string") {
       const reference = current.$ref;
       if (seen.has(reference)) {
-        throw new UnsupportedOpenApiSchemaError(\`检测到循环 Parameter 引用：\${reference}\`);
+        throw new UnsupportedOpenApiSchemaError(`检测到循环 Parameter 引用：${reference}`);
       }
       seen.add(reference);
       current = resolveOpenApiLocalReference(document, reference);
