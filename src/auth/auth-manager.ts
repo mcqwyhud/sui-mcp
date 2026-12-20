@@ -214,16 +214,15 @@ export class AuthManager {
     }
 
     const body = await this.#readLimitedBody(response);
+    if (!response.ok) {
+      throw new Error(`Master 认证请求失败（HTTP ${response.status}）`);
+    }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(body);
     } catch {
       throw new Error(`Master 认证接口返回非 JSON 响应（HTTP ${response.status}）`);
-    }
-
-    if (!response.ok) {
-      throw new Error(`Master 认证请求失败（HTTP ${response.status}）`);
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       throw new Error("Master 认证响应结构无效");
