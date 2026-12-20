@@ -108,8 +108,19 @@ install_app() {
     (cd "$temp_app" && npm install --omit=dev --no-audit --no-fund)
   fi
 
-  rm -rf "$APP_DIR"
-  mv "$temp_app" "$APP_DIR"
+  # 先将旧版本移入备份目录；新版本替换失败时恢复旧版本，避免升级失败后丢失可用安装。
+  local backup_app="$INSTALL_ROOT/app.backup.$"
+  rm -rf "$backup_app"
+  if [[ -d "$APP_DIR" ]]; then
+    mv "$APP_DIR" "$backup_app"
+  fi
+  if ! mv "$temp_app" "$APP_DIR"; then
+    if [[ -d "$backup_app" ]]; then
+      mv "$backup_app" "$APP_DIR" || fail "新版本安装失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+    fi
+    fail "新版本安装失败，未覆盖原有安装。"
+  fi
+  rm -rf "$backup_app"
   write_launcher
 
   mkdir -p "$CONFIG_DIR"
