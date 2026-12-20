@@ -70,6 +70,8 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 执行器必须使用所选注册项中的固定基础 URL，附加对应的 Bearer Token，设置超时和响应大小限制，并防止凭证被转发到其他来源。
 
+当前 `MasterHttpClient` 已实现上述基础请求层：调用方只能指定注册表中的 Master ID、HTTP 方法、相对 API 路径、受控 Query 参数和 JSON 请求体；请求目标由注册表基础 URL 解析并校验同源，禁止 HTTP 重定向，只发送必要的 Accept、Content-Type 和 Authorization 头。默认请求超时 30 秒，请求/响应体上限为 4 MiB。收到 HTTP 401 时通过 AuthManager 恢复管理员 JWT 并最多重放一次；第二次 401 作为普通响应交给上层处理，HTTP 403 不触发刷新或重试。当前尚未接入动态 MCP Tool 执行器，亦未运行构建或集成验证。
+
 ### ResponseMapper（响应转换器）
 
 将 Master 成功响应转换为 MCP Tool 结果。尽可能保留有用的结构化 JSON。将 HTTP 错误映射为简洁、可操作的工具错误，但不能泄露 Token、堆栈信息、内部主机细节或敏感响应字段。
