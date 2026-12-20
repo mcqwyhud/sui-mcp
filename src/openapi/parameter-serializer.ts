@@ -152,7 +152,7 @@ export function serializeOpenApiParameters(
   input: ParameterInput
 ): SerializedParameters {
   const pathValues = new Map<string, string>();
-  const query: Record<string, string | number | boolean | readonly (string | number | boolean)[]> = {};
+  const query: Record<string, string | readonly string[]> = {};
   const headers: Record<string, string> = {};
   const consumed = new Set<string>();
 
@@ -183,10 +183,10 @@ export function serializeOpenApiParameters(
         const existing = query[queryName];
         if (existing === undefined) {
           query[queryName] = queryValue;
-        } else if (Array.isArray(existing)) {
-          query[queryName] = [...existing, queryValue];
-        } else {
+        } else if (typeof existing === "string") {
           query[queryName] = [existing, queryValue];
+        } else {
+          query[queryName] = [...existing, queryValue];
         }
       }
     } else {
