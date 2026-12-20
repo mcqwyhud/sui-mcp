@@ -68,7 +68,7 @@ export class MasterHttpClient {
     const hasTraversal = pathSegments.some((segment) => {
       let decoded: string;
       try { decoded = decodeURIComponent(segment); } catch { return true; }
-      return FORBIDDEN_PATH_SEGMENTS.has(decoded);
+      return FORBIDDEN_PATH_SEGMENTS.has(decoded) || decoded.includes("/") || decoded.includes("\\");
     });
     if (!requestPath.startsWith("/") || requestPath.startsWith("//")
       || /[?#\\]/.test(requestPath) || hasTraversal) {
@@ -83,7 +83,7 @@ export class MasterHttpClient {
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {
-        if (!/^[A-Za-z0-9_.~\\-\\[\\]]{1,128}$/.test(key)) {
+        if (key.length === 0 || key.length > 256 || /[\\u0000-\\u001f]/.test(key)) {
           throw new Error("Master API 查询参数名称无效");
         }
         if (value === undefined) continue;
