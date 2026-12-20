@@ -78,10 +78,21 @@ function applyStringConstraints(schema: z.ZodString, definition: JsonObject): z.
 
 function applyNumberConstraints(schema: z.ZodNumber, definition: JsonObject): z.ZodType {
   let result = schema;
-  if (typeof definition.minimum === "number") result = result.min(definition.minimum);
-  if (typeof definition.maximum === "number") result = result.max(definition.maximum);
-  if (typeof definition.exclusiveMinimum === "number") result = result.gt(definition.exclusiveMinimum);
-  if (typeof definition.exclusiveMaximum === "number") result = result.lt(definition.exclusiveMaximum);
+  if (typeof definition.exclusiveMinimum === "number") {
+    result = result.gt(definition.exclusiveMinimum);
+  } else if (definition.exclusiveMinimum === true && typeof definition.minimum === "number") {
+    // OpenAPI 3.0 / JSON Schema Draft 4 boolean exclusiveMinimum.
+    result = result.gt(definition.minimum);
+  } else if (typeof definition.minimum === "number") {
+    result = result.min(definition.minimum);
+  }
+  if (typeof definition.exclusiveMaximum === "number") {
+    result = result.lt(definition.exclusiveMaximum);
+  } else if (definition.exclusiveMaximum === true && typeof definition.maximum === "number") {
+    result = result.lt(definition.maximum);
+  } else if (typeof definition.maximum === "number") {
+    result = result.max(definition.maximum);
+  }
   if (typeof definition.multipleOf === "number" && definition.multipleOf > 0) {
     result = result.multipleOf(definition.multipleOf);
   }
@@ -193,12 +204,27 @@ function convert(
       objectSchema = (objectSchema as z.ZodObject<z.ZodRawShape>).catchall(
         convert(definition.additionalProperties, document, referenceStack, depth + 1)
       );
-    } else if (definition.additionalProperties === true) {
+    } else {
+      // JSON Schema / OpenAPI 默认 additionalProperties=true；不能静默丢弃调用方字段。
       objectSchema = (objectSchema as z.ZodObject<z.ZodRawShape>).passthrough();
     }
 
-    if (typeof definition.minProperties === "number" || typeof definition.maxProperties === "number") {
-      // Zod 对象属性数量约束在统一输入层执行，避免误把它转换成字段数量约束。
+    const minProperties = definition.minProperties;
+    const maxProperties = definition.maxProperties;
+    if (minProperties !== undefined
+      && (typeof minProperties !== "number" || !Number.isInteger(minProperties) || minProperties < 0)) {
+      throw new UnsupportedOpenApiSchemaError("minProperties 必须是非负整数");
+    }
+    if (maxProperties !== undefined
+      && (typeof maxProperties !== "number" || !Number.isInteger(maxProperties) || maxProperties < 0)) {
+      throw new UnsupportedOpenApiSchemaError("maxProperties 必须是非负整数");
+    }
+    if (typeof minProperties === "number" || typeof maxProperties === "number") {
+      objectSchema = objectSchema.refine((value) => {
+        const count = Object.keys(value as Record<string, unknown>).length;
+        return (typeof minProperties !== "number" || count >= minProperties)
+          && (typeof maxProperties !== "number" || count <= maxProperties);
+      }, "对象属性数量不符合 minProperties/maxProperties");
     }
     return applyNullable(objectSchema, definition);
   }
