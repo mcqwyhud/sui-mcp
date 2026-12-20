@@ -21,7 +21,8 @@ function keyringError(error: unknown): Error {
     NotSupportedByStore: "当前系统密钥库不支持所需的凭证操作。",
     GenericFailure: "访问操作系统凭证库失败。"
   };
-  return new Error(code && messages[code] ? messages[code] : "访问操作系统凭证库失败。");
+  const message = code ? messages[code] : undefined;
+  return new Error(message ?? "访问操作系统凭证库失败。");
 }
 
 function getAccount(reference: string): string {
