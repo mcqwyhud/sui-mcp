@@ -3,7 +3,7 @@ import { ElicitResultSchema } from "@modelcontextprotocol/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { MasterHttpClient } from "../http/master-http-client.js";
-import { AuthManager, CredentialsRequiredError } from "../auth/auth-manager.js";
+import { AuthManager, CredentialsInvalidError, CredentialsRequiredError } from "../auth/auth-manager.js";
 import { OpenApiDocumentLoader, type OpenApiDocument } from "./openapi-document-loader.js";
 import { OpenApiOperationScanner, type ScannedOperation } from "./openapi-operation-scanner.js";
 import {
@@ -17,7 +17,7 @@ import type { MasterHttpMethod } from "../http/master-http-client.js";
 type MasterCatalogStatus = {
   masterId: string;
   masterName: string;
-  status: "ready" | "credentials_required" | "error";
+  status: "ready" | "credentials_required" | "credentials_invalid" | "error";
   toolCount: number;
   message?: string;
 };
@@ -178,7 +178,15 @@ export class MasterToolCatalog {
             masterName: master.name,
             status: "credentials_required",
             toolCount: 0,
-            message: "请在本机终端执行：sui-mcp credentials set " + master.id
+            message: "尚未配置管理员凭证。请在本机终端执行：sui-mcp credentials set " + master.id
+          });
+        } else if (error instanceof CredentialsInvalidError) {
+          this.#statuses.set(master.id, {
+            masterId: master.id,
+            masterName: master.name,
+            status: "credentials_invalid",
+            toolCount: 0,
+            message: "已保存的管理员凭证被 Master 拒绝。请重新录入：sui-mcp credentials set " + master.id
           });
         } else {
           this.#statuses.set(master.id, {
@@ -323,7 +331,9 @@ export class MasterToolCatalog {
               } catch (error) {
                 const message = error instanceof CredentialsRequiredError
                   ? "缺少 Master 管理员凭证。请在本机终端执行：sui-mcp credentials set " + tool.masterId
-                  : error instanceof Error ? error.message : "Tool 执行失败";
+                  : error instanceof CredentialsInvalidError
+                    ? "Master 已拒绝当前管理员凭证。请重新录入：sui-mcp credentials set " + tool.masterId
+                    : error instanceof Error ? error.message : "Tool 执行失败";
                 return { isError: true, content: [{ type: "text", text: message }] };
               }
             }
