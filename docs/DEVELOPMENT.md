@@ -58,8 +58,12 @@
 - 使用 TypeScript 严格模式和 Node.js LTS；当前最低运行版本为 Node.js 24。
 - 使用官方 `@modelcontextprotocol/server` SDK，当前固定版本 2.6.0；Tool 输入 Schema 使用 Zod 4。
 - 第一阶段使用 STDIO，由 AI 客户端按需启动，不创建常驻服务或 systemd 单元。
-- Linux 部署脚本支持 x86_64 和 ARM64，提供安装、更新、卸载和输出 AI 客户端配置能力。
+- Linux 使用 `scripts/deploy.sh`，目标为 x86_64 和 ARM64。
+- Windows 使用 `scripts/deploy.ps1`，首期目标为 x64；ARM64 必须在实机验证后才标记为正式支持。
+- 两套脚本均提供安装、更新、卸载和输出 AI 客户端 STDIO 配置能力。
 - STDIO 程序应安装在 AI 客户端实际运行的主机上；远程 VPS 部署需要未来的 Streamable HTTP 模式。
+- 业务代码必须跨平台：使用 `node:path`、`node:os` 等标准 API；不得假定 `/` 路径、Linux shell、systemd 或特定 home 目录结构。
+- 平台差异仅放在部署脚本和少量明确的系统凭证适配器中；不得把 PowerShell/Bash 命令拼接到业务执行路径。
 - 部署脚本默认用户级安装；安装或更新不得覆盖已有配置，卸载默认保留配置和凭证。
 - 安装脚本如需下载 Node.js，必须使用官方发行源并校验 SHA-256；不得使用未经校验的 `curl | bash` 安装方式。
 - 未经用户明确授权，不执行部署脚本，不运行构建或依赖安装命令。
