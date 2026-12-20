@@ -82,9 +82,10 @@ function toolName(masterId: string, operation: ScannedOperation): string {
 }
 
 function isHighRisk(operation: ScannedOperation): boolean {
+  if (operation.method === "get") return false;
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
   return operation.method === "delete"
-    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch)/i.test(semantic);
+    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic);
 }
 
 function createInputSchema(
