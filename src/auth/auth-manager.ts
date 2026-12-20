@@ -227,6 +227,7 @@ export class AuthManager {
 
     const envelope = parsed as MasterAuthEnvelope;
     if (envelope.code !== 200) {
+      if (endpoint === "/api/auth/login") throw new CredentialsInvalidError(master);
       const message = typeof envelope.message === "string" ? envelope.message : "未知业务错误";
       throw new Error(`Master 认证失败：${message}`);
     }
