@@ -98,7 +98,8 @@ function containsSensitiveSchema(
   references = new Set<string>(),
   depth = 0
 ): boolean {
-  if (depth > 64 || !isRecord(schema)) return false;
+  if (depth > 64) throw new Error("Schema 嵌套超过安全扫描深度");
+  if (!isRecord(schema)) return false;
   if (typeof schema.$ref === "string") {
     if (references.has(schema.$ref)) throw new Error("敏感字段 Schema 存在循环引用：" + schema.$ref);
     const next = new Set(references);
@@ -125,7 +126,7 @@ function containsSensitiveSchema(
     && containsSensitiveSchema(schema.additionalProperties, document, references, depth + 1)) {
     return true;
   }
-  for (const key of ["allOf", "oneOf", "anyOf"]) {
+  for (const key of ["allOf", "oneOf", "anyOf", "prefixItems"]) {
     if (Array.isArray(schema[key])
       && schema[key].some((item) => containsSensitiveSchema(item, document, references, depth + 1))) {
       return true;
