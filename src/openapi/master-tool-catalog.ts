@@ -79,7 +79,9 @@ function toolName(masterId: string, operation: ScannedOperation): string {
     hash = Math.imul(hash, 16777619);
   }
   const suffix = (hash >>> 0).toString(16).padStart(8, "0");
-  return ("sui_" + masterId + "_" + operationPart + "_" + suffix).slice(0, 96);
+  const prefix = "sui_" + masterId + "_";
+  const availableOperationLength = Math.max(1, 96 - prefix.length - suffix.length - 1);
+  return prefix + operationPart.slice(0, availableOperationLength) + "_" + suffix;
 }
 
 function isHighRisk(operation: ScannedOperation): boolean {
@@ -195,7 +197,7 @@ function redactForConfirmation(value: unknown, depth = 0): unknown {
 function outputText(value: unknown): string {
   let serialized: string;
   try {
-    serialized = JSON.stringify(value, null, 2);
+    serialized = JSON.stringify(value, null, 2) ?? String(value);
   } catch {
     serialized = String(value);
   }
@@ -263,7 +265,6 @@ export class MasterToolCatalog {
         });
       } catch (error) {
         const previousTools = this.#prepared.get(master.id) ?? [];
-        const previousDiagnostics = this.#diagnostics.get(master.id) ?? [];
         if (error instanceof CredentialsRequiredError) {
           this.#statuses.set(master.id, {
             masterId: master.id,
