@@ -83,7 +83,8 @@ export class MasterHttpClient {
     }
 
     const base = new URL(baseUrl);
-    const url = new URL(requestPath, base);
+    const basePath = base.pathname.endsWith("/") ? base.pathname : base.pathname + "/";
+    const url = new URL(requestPath.slice(1), base.origin + basePath);
     if (url.origin !== base.origin || url.username || url.password || url.hash) {
       throw new Error("Master API 请求目标无效");
     }
