@@ -44,7 +44,7 @@ export class MasterHttpClient {
     const url = this.#buildUrl(master.baseUrl, request.path, request.query);
     const body = request.body === undefined ? undefined : JSON.stringify(request.body);
     const contentType = request.contentType ?? "application/json";
-    if (body !== undefined && !/^application\\/(?:json|[a-z0-9.+-]+\\+json)$/i.test(contentType)) {
+    if (body !== undefined && !/^application\/(?:json|[a-z0-9.+-]+\+json)$/i.test(contentType)) {
       throw new Error("Master 请求体仅支持 JSON 媒体类型");
     }
     if (request.method === "GET" && body !== undefined) {
