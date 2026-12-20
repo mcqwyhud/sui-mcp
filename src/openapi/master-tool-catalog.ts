@@ -84,11 +84,84 @@ function toolName(masterId: string, operation: ScannedOperation): string {
   return prefix + operationPart.slice(0, availableOperationLength) + "_" + suffix;
 }
 
-function isHighRisk(operation: ScannedOperation): boolean {
+function containsSensitiveSchema(
+  schema: unknown,
+  document: OpenApiDocument,
+  references = new Set<string>(),
+  depth = 0
+): boolean {
+  if (depth > 64 || !isRecord(schema)) return false;
+  if (typeof schema.$ref === "string") {
+    if (references.has(schema.$ref)) throw new Error("敏感字段 Schema 存在循环引用：" + schema.$ref);
+    const next = new Set(references);
+    next.add(schema.$ref);
+    return containsSensitiveSchema(
+      resolveOpenApiLocalReference(document, schema.$ref),
+      document,
+      next,
+      depth + 1
+    );
+  }
+  if (isRecord(schema.properties)) {
+    for (const [name, property] of Object.entries(schema.properties)) {
+      if (/(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(name)
+        || containsSensitiveSchema(property, document, references, depth + 1)) {
+        return true;
+      }
+    }
+  }
+  if (schema.items !== undefined && containsSensitiveSchema(schema.items, document, references, depth + 1)) {
+    return true;
+  }
+  if (isRecord(schema.additionalProperties)
+    && containsSensitiveSchema(schema.additionalProperties, document, references, depth + 1)) {
+    return true;
+  }
+  for (const key of ["allOf", "oneOf", "anyOf"]) {
+    if (Array.isArray(schema[key])
+      && schema[key].some((item) => containsSensitiveSchema(item, document, references, depth + 1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
   if (operation.method === "get") return false;
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
-  return operation.method === "delete"
-    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic);
+  if (operation.method === "delete"
+    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic)) {
+    return true;
+  }
+
+  const pathItem = document.paths[operation.path];
+  if (!isRecord(pathItem)) return false;
+  const parameters = [
+    ...(Array.isArray(pathItem.parameters) ? pathItem.parameters : []),
+    ...(Array.isArray(operation.operation.parameters) ? operation.operation.parameters : [])
+  ];
+  for (const parameter of resolveOpenApiParameters(parameters, document)) {
+    if (isRecord(parameter) && typeof parameter.name === "string"
+      && /(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
+      return true;
+    }
+  }
+
+  let requestBody = operation.operation.requestBody;
+  const seen = new Set<string>();
+  while (isRecord(requestBody) && typeof requestBody.$ref === "string") {
+    if (seen.has(requestBody.$ref)) throw new Error("requestBody 引用存在循环，无法安全分类");
+    seen.add(requestBody.$ref);
+    requestBody = resolveOpenApiLocalReference(document, requestBody.$ref);
+  }
+  if (!isRecord(requestBody) || !isRecord(requestBody.content)) return false;
+  for (const mediaValue of Object.values(requestBody.content)) {
+    if (isRecord(mediaValue) && mediaValue.schema !== undefined
+      && containsSensitiveSchema(mediaValue.schema, document)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function containsBinarySchema(
@@ -264,7 +337,7 @@ export class MasterToolCatalog {
               document,
               operation,
               inputSchema: createInputSchema(document, operation),
-              highRisk: isHighRisk(operation),
+              highRisk: isHighRisk(operation, document),
               name
             });
             diagnostics.push({ identity: operation.identity, status: "registered", toolName: name });
