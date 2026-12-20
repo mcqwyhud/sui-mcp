@@ -151,8 +151,13 @@ function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boo
     ...(Array.isArray(operation.operation.parameters) ? operation.operation.parameters : [])
   ];
   for (const parameter of resolveOpenApiParameters(parameters, document)) {
-    if (isRecord(parameter) && typeof parameter.name === "string"
+    if (!isRecord(parameter)) continue;
+    if (typeof parameter.name === "string"
       && /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
+      return true;
+    }
+    // 对象型 Query/Header 参数也可能在嵌套属性中携带敏感值，不能只检查参数名称。
+    if (parameter.schema !== undefined && containsSensitiveSchema(parameter.schema, document)) {
       return true;
     }
   }
