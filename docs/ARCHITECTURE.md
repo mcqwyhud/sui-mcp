@@ -39,7 +39,7 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 本机命令 `sui-mcp credentials set <master-id>` 通过交互式终端隐藏输入密码，先向 Master 验证管理员登录，成功后才写入系统密钥库；登录失败不会覆盖旧凭证。密码不得通过 MCP Tool 参数或普通 AI 对话录入。凭证缺失/失效分别通过 `credentials_required` / `credentials_invalid` 状态报告。
 
-首次调用某个 Master 的业务工具时，如果凭证缺失，MCP 应向 AI 客户端返回机器可识别的 `credentials_required` 状态，而不是无限重试登录或误报权限不足。AI 客户端可以在对话中提示用户补录，但密码不能经过模型上下文或普通 Tool 参数。由于 STDIO 的 stdin/stdout 已被 MCP 协议占用，首期使用独立本地命令 `sui-mcp credentials set <master-id>` 完成隐藏输入；该命令先验证管理员登录，成功后再写入 Windows Credential Manager 或 Linux Secret Service。失败不保存新凭证，更新凭证时不提前覆盖旧凭证。
+MCP 启动时会尝试为每个启用的 Master 加载 OpenAPI。凭证缺失或失效时，不注册该 Master 的业务 Tools，但始终保留 `sui_master_status` 和 `sui_refresh_tools`；状态中返回 `credentials_required` / `credentials_invalid` 及本机补录指引。AI 客户端据此提示用户运行独立本地命令，密码不能经过模型上下文或普通 Tool 参数。用户完成隐藏输入后调用 `sui_refresh_tools`，即可加载业务 Tools，无需重启 MCP。
 
 ### OpenApiDocumentLoader（OpenAPI 文档加载器）
 
