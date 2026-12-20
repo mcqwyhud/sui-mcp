@@ -71,13 +71,13 @@ function toolName(masterId: string, operation: ScannedOperation): string {
     hash = Math.imul(hash, 16777619);
   }
   const suffix = (hash >>> 0).toString(16).padStart(8, "0");
-  return (masterId + "_" + operationPart + "_" + suffix).slice(0, 96);
+  return ("sui_" + masterId + "_" + operationPart + "_" + suffix).slice(0, 96);
 }
 
 function isHighRisk(operation: ScannedOperation): boolean {
-  const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "");
+  const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
   return operation.method === "delete"
-    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential)/i.test(semantic);
+    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch)/i.test(semantic);
 }
 
 function createInputSchema(
@@ -126,7 +126,6 @@ function outputText(value: unknown): string {
 
 export class MasterToolCatalog {
   readonly #registry: MasterRegistry;
-  readonly #auth: AuthManager;
   readonly #http: MasterHttpClient;
   readonly #loader: OpenApiDocumentLoader;
   readonly #scanner = new OpenApiOperationScanner();
@@ -135,7 +134,6 @@ export class MasterToolCatalog {
 
   constructor(registry: MasterRegistry, auth: AuthManager, http: MasterHttpClient) {
     this.#registry = registry;
-    this.#auth = auth;
     this.#http = http;
     this.#loader = new OpenApiDocumentLoader(registry, http);
   }
