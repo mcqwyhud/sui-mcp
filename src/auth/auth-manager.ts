@@ -14,6 +14,19 @@ type MasterAuthEnvelope = Readonly<{
   data?: unknown;
 }>;
 
+export class CredentialsInvalidError extends Error {
+  readonly code = "credentials_invalid";
+  readonly masterId: string;
+  readonly masterName: string;
+
+  constructor(master: MasterConfig) {
+    super("Master「" + master.name + "」拒绝当前管理员凭证，请重新录入");
+    this.name = "CredentialsInvalidError";
+    this.masterId = master.id;
+    this.masterName = master.name;
+  }
+}
+
 export class CredentialsRequiredError extends Error {
   readonly code = "credentials_required";
   readonly masterId: string;
@@ -148,11 +161,19 @@ export class AuthManager {
     if (!credential.username || !credential.password) {
       throw new Error("管理员用户名和密码不能为空");
     }
-    const envelope = await this.#request(master, "/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ username: credential.username, password: credential.password })
-    });
+    let envelope: MasterAuthEnvelope;
+    try {
+      envelope = await this.#request(master, "/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ username: credential.username, password: credential.password })
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("HTTP 401")) {
+        throw new CredentialsInvalidError(master);
+      }
+      throw error;
+    }
     const token = this.#readToken(envelope, "登录");
     this.#saveSession(master.id, token);
     return token;
@@ -183,6 +204,7 @@ export class AuthManager {
     const url = `${master.baseUrl}${endpoint}`;
     const response = await this.#fetch(url, {
       ...init,
+      redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
 
