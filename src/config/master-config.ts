@@ -14,7 +14,7 @@ const MasterConfigSchema = z.object({
   baseUrl: z.string().url().max(2048),
   enabled: z.boolean().default(true),
   credentialRef: z.string().trim().min(1).max(200),
-  openApiPath: z.string().startsWith("/").max(512).default("/v3/api-docs")
+  openApiPath: z.string().startsWith("/").max(512).refine(\n    (value) => !value.startsWith("//") && !/[?#\\\\]/.test(value)\n      && !value.split("/").some((segment) => segment === "." || segment === ".."),\n    "OpenAPI 路径不能包含外部主机、查询、片段或路径回退"\n  ).default("/v3/api-docs")
 }).strict().superRefine((master, context) => {
   const url = new URL(master.baseUrl);
   const isLoopback = url.hostname === "localhost"
