@@ -25,7 +25,9 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 ### MasterRegistry（Master 注册表）
 
-保存已配置的 Master 实例。每个实例具有稳定的本地标识、固定的基础 URL 和凭证引用。注册表由服务端配置控制，不能由 MCP 调用方临时指定目标。
+保存已配置的 Master 实例。每个实例具有稳定的本地标识、名称、固定的基础 URL、启用状态、OpenAPI 文档路径和凭证引用。配置文件带 schemaVersion，启动时严格校验 ID 唯一性、URL 协议和字段范围。注册表由本地配置控制，不能由 MCP 调用方临时指定目标。
+
+当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录，也可通过 SUI_MCP_CONFIG 指定路径。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
 
 ### CredentialProvider / AuthManager（凭证提供器与认证管理器）
 
