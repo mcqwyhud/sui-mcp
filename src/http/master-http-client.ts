@@ -10,6 +10,8 @@ export type MasterHttpRequest = Readonly<{
   query?: Readonly<Record<string, string | number | boolean | readonly (string | number | boolean)[] | undefined>>;
   /** OpenAPI Header 参数；认证及安全请求头由客户端独占管理。 */
   headers?: Readonly<Record<string, string>>;
+  /** 仅允许 application/json 或 application/*+json。 */
+  contentType?: string;
   /** 仅允许 JSON 请求体。 */
   body?: unknown;
 }>;
@@ -41,6 +43,10 @@ export class MasterHttpClient {
 
     const url = this.#buildUrl(master.baseUrl, request.path, request.query);
     const body = request.body === undefined ? undefined : JSON.stringify(request.body);
+    const contentType = request.contentType ?? "application/json";
+    if (body !== undefined && !/^application\\/(?:json|[a-z0-9.+-]+\\+json)$/i.test(contentType)) {
+      throw new Error("Master 请求体仅支持 JSON 媒体类型");
+    }
     if (request.method === "GET" && body !== undefined) {
       throw new Error("GET 请求不允许携带 JSON 请求体");
     }
@@ -49,11 +55,11 @@ export class MasterHttpClient {
     }
 
     const token = await this.#auth.getAccessToken(masterId);
-    let response = await this.#send(url, request.method, body, token, request.headers);
+    let response = await this.#send(url, request.method, body, token, request.headers, contentType);
 
     if (response.status === 401) {
       const recoveredToken = await this.#auth.recoverAfterUnauthorized(masterId, token);
-      response = await this.#send(url, request.method, body, recoveredToken, request.headers);
+      response = await this.#send(url, request.method, body, recoveredToken, request.headers, contentType);
     }
 
     return response;
@@ -103,7 +109,8 @@ export class MasterHttpClient {
     method: MasterHttpMethod,
     body: string | undefined,
     token: string,
-    customHeaders: Readonly<Record<string, string>> = {}
+    customHeaders: Readonly<Record<string, string>> = {},
+    contentType = "application/json"
   ): Promise<MasterHttpResponse> {
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -117,7 +124,7 @@ export class MasterHttpClient {
       }
       headers[name] = value;
     }
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (body !== undefined) headers["Content-Type"] = contentType;
 
     let response: Response;
     try {
