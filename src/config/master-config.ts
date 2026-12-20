@@ -47,6 +47,13 @@ const MasterConfigSchema = z.object({
       path: ["credentialRef"],
       message: "每个 Master 必须使用独立引用 keyring:master/<master-id>"
     });
+  } else if (master.credentialRef.startsWith("env:")
+    && !/^env:[A-Z_][A-Z0-9_]*$/.test(master.credentialRef)) {
+    context.addIssue({
+      code: "custom",
+      path: ["credentialRef"],
+      message: "环境变量凭证引用必须使用 env:UPPER_SNAKE_CASE 格式"
+    });
   } else if (!master.credentialRef.startsWith("keyring:")
     && !master.credentialRef.startsWith("env:")) {
     context.addIssue({
