@@ -247,7 +247,7 @@ export function convertOpenApiParameterObject(
   document: JsonObject
 ): z.ZodObject<z.ZodRawShape> {
   const shape: Record<string, z.ZodType> = {};
-  for (const parameter of parameters) {
+  for (const parameter of resolveOpenApiParameters(parameters, document)) {
     if (!isObject(parameter) || typeof parameter.name !== "string") {
       throw new UnsupportedOpenApiSchemaError("Operation 参数缺少有效 name");
     }
