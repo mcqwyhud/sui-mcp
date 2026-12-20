@@ -2,61 +2,49 @@
 
 ## 仓库初始化
 
-- [x] 确认私有仓库 `mcqwyhud/sui-mcp` 已创建。
-- [x] 确认仓库初始为空，默认分支为 `main`。
-- [x] 决定仓库初始化阶段直接在 `main` 开发。
-- [x] 明确项目定位与边界。
-- [x] 编写 OpenAPI 到 MCP 的整体架构设计。
-- [x] 编写 Master 权限为唯一裁决方的安全设计。
-- [x] 编写开发约束和代码审查规范。
-- [x] 检查 Sui Master 的 Maven 配置，确认其 Java 版本基线为 Java 21。
-- [x] 核对官方 MCP Java SDK，并选定 2.2.1 作为当前依赖版本基线。
-- [x] 选择不引入 Spring Boot 的独立 Java/Maven 适配服务。
-- [x] 添加 Java 21 Maven 工程描述，并通过 BOM 管理官方 MCP Java SDK 2.2.1。
-- [x] 添加初始 STDIO MCP 服务入口。
-- [x] 添加构建产物、IDE 文件和本地密钥的忽略规则。
+- [x] 创建私有仓库并确认默认分支为 `main`。
+- [x] 完成项目定位、OpenAPI → MCP 架构、安全原则和开发规范文档。
 - [x] 将项目文档统一为简体中文。
+- [x] 确认 MCP 适配层不复制 Master 业务逻辑，Master 是唯一权限裁决方。
+- [x] 确认第一阶段使用 STDIO，由 AI 客户端按需启动。
 
 ## 技术决策
 
-- Java 21，与 Sui Master 保持一致。
-- 使用 Maven 管理项目和依赖。
-- 使用官方 MCP Java SDK 2.2.1，固定依赖版本，不使用浮动版本。
-- 第一版不引入 Spring Boot / Spring AI。
-- 第一阶段使用 STDIO，避免在远程入站认证和会话绑定尚未设计完成时开放网络监听。
-- 后续增加远程 Streamable HTTP 时，必须先完成客户端认证、Origin/Host 校验、TLS/反向代理约束、速率限制和会话主体绑定。
-- MCP 业务工具处理逻辑与传输层解耦；是否支持更新的无状态协议，根据目标客户端需求决定。
+- 使用 TypeScript + Node.js LTS，不再使用 Java/Maven。
+- Node.js 最低运行版本为 24；部署脚本优先复用合适的系统 LTS 版本。
+- 使用官方 MCP TypeScript SDK `@modelcontextprotocol/server`，当前固定版本 2.6.0。
+- 使用 Zod 4 定义 Tool 输入 Schema，启用 TypeScript 严格模式。
+- 第一版保持轻量，不引入 Web 框架、数据库或 AI Agent 运行时。
+- 第一阶段使用 STDIO；远程 Streamable HTTP 等入站认证、安全边界完成设计后再实施。
+- STDIO 部署位置必须是 AI 客户端能够启动 MCP 子进程的主机；远程 VPS 部署需要未来的 HTTP 传输。
+
+## 已完成
+
+- [x] README 更新为 TypeScript 技术基线。
+- [x] 架构文档更新运行时、SDK、STDIO 和部署设计。
+- [x] 开发规范增加 TypeScript、密钥保护和部署脚本约束。
+- [x] 明确 Linux 一键部署目标：x86_64、ARM64。
+- [x] 明确部署脚本提供 install、update、uninstall 和 STDIO 配置输出。
+- [x] 明确安装/更新保留配置，卸载默认保留配置和凭证。
+- [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
 
 ## 当前实现状态
 
-目前已添加 Java 应用入口，可以通过 STDIO 启动 MCP 服务，并声明支持 tools 能力。尚未注册任何 Master 业务 Tool。
+当前正在将最初的 Java/Maven 空骨架迁移为 TypeScript/Node.js 工程。业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
 
-尚未运行构建、测试、打包、部署或服务启动命令。
-
-## 架构决策
-
-- Sui MCP 适配现有 Sui Master HTTP API，不复制业务逻辑。
-- OpenAPI 是 operation 元数据和请求 Schema 的来源。
-- 使用 AI 专用管理员账号及其 JWT 调用 Master API。
-- Master 是权限和数据范围的唯一裁决方。
-- 尽可能自动适配所有符合条件的业务 operation；默认只排除少量认证生命周期和非业务接口。
-- 高影响操作可以增加确认机制，用于防止误操作。
-- 第一阶段优先打通单个 Master 和常见 JSON API。
-- 文件传输、二进制响应、流式响应和少见 Schema 结构需要专门适配，在实现前明确标记为不支持。
-- Master 目标地址由可信配置固定，Tool 调用方不能提供任意 URL。
+一键部署脚本属于正式交付范围；当前先建立脚本框架和安全约束，后续随配置格式与发布方式完善。
 
 ## 下一步计划
 
-1. 设计安全的 Master 注册表和每个 Master 独立的凭证配置。
-2. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力诊断。
-3. 实现通用 JSON 请求执行、响应转换和错误映射。
-4. 将动态生成的 Tools 注册到 MCP 服务。
-5. 实现高影响操作确认和 OpenAPI 文档刷新。
-6. 增加带入站认证和会话绑定的远程 Streamable HTTP 传输。
-7. 在 JSON API 链路稳定后，再增加专用 multipart/二进制支持。
+1. 完成 TypeScript 工程骨架和 STDIO 入口。
+2. 完成 Linux x86_64/ARM64 一键部署脚本。
+3. 设计 Master 注册表和每个 Master 独立的凭证配置。
+4. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
+5. 实现通用 JSON HTTP Executor、响应转换和错误映射。
+6. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
+7. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
 
 ## 验证记录
 
-- 已通过 GitHub 集成检查仓库元数据和初始空仓库状态。
-- 文档内容已按当前架构设计完成审阅。
-- 构建/测试/打包/部署验证：根据用户要求，尚未执行。
+- 已通过 GitHub 集成检查仓库文件并回读核对文档修改。
+- 尚未运行 npm install、构建、测试、打包、部署或服务启动命令；没有声称这些操作通过。
