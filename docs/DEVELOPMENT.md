@@ -31,6 +31,8 @@
 - Tool 参数不能接受任意目标 URL。
 - 使用对应 Master 的 Bearer Token。
 - 防止调用方覆盖 Authorization 和其他受保护的传输 Header。
+- OpenAPI 参数序列化必须按 style/explode 实现；不支持的组合应显式失败，不得默默使用错误编码。
+- JSON RequestBody 的媒体类型必须保持为 OpenAPI 声明的 application/json 或 application/*+json。
 - 设置超时以及请求/响应大小限制。
 - 忠实映射 HTTP 错误，尤其是 401 和 403。
 - 避免记录凭证和敏感请求/响应内容。
