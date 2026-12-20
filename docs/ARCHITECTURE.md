@@ -56,6 +56,8 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 - **skipped（跳过）：** 因缺少或存在无效元数据而不注册的接口，例如缺少稳定身份或 operationId 冲突。
 - **unsupported（暂不支持）：** 已识别，但当前适配器尚不能正确执行的接口，例如尚未实现的二进制或 multipart 处理路径。
 
+当前 `OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，并对认证生命周期、健康检查、页面/静态资源、字典管理及指定支付回调路径执行基础排除；缺少 `operationId` 或可注册接口间 `operationId` 冲突时标记为 skipped。排除规则按路径段边界匹配，避免把相似前缀的其他业务路由误排除。该规则仍需结合 Master 实际 OpenAPI 文档逐项核验，尤其是个人中心和特殊业务接口。
+
 接口筛选不能演变成第二套业务权限系统。不能仅因为接口是写操作或属于某个业务模块，就将普通业务接口排除。
 
 ### ToolRegistry（工具注册表）
