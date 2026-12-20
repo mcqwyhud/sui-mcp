@@ -60,14 +60,18 @@ export async function runCredentialCommand(args: readonly string[]): Promise<boo
     throw new Error("用法：sui-mcp credentials set <master-id>");
   }
 
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") {
+    throw new Error("凭证录入必须在本机交互式终端执行，不能通过 AI 对话或管道传递密码");
+  }
+
   const masterId = args[2];
   const config = await loadMasterRegistryConfig();
   const registry = new MasterRegistry(config);
   const master = registry.get(masterId);
   if (!master) throw new Error("Master 不存在或未启用：" + masterId);
-  if (!master.credentialRef.startsWith("keyring:")) {
+  if (master.credentialRef !== "keyring:master/" + master.id) {
     throw new Error(
-      "该 Master 的 credentialRef 不是 keyring 引用。请将其设置为 keyring:master/" + master.id
+      "为确保不同 Master 的管理员凭证相互隔离，请将 credentialRef 设置为 keyring:master/" + master.id
     );
   }
 
