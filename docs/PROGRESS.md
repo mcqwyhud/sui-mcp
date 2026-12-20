@@ -28,6 +28,7 @@
 - [x] 按 Master JWT `iat`/`exp` 安排刷新；刷新失败重新登录，401 恢复与 403 不重试规则已实现接口边界。
 - [x] 增加 MasterHttpClient：固定注册表目标、Bearer 管理员 JWT、401 认证恢复后最多重放一次、403 不触发认证恢复。
 - [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
+- [x] AuthManager 增加 `CredentialsRequiredError`，以稳定的 `credentials_required` 代码区分凭证缺失与 Master 401/403；可写入凭证存储接口 `CredentialStore` 已定义，操作系统密钥库和安全录入命令尚未实现。
 - [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
 
 - [x] README 更新为 TypeScript 技术基线。
@@ -54,11 +55,11 @@
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
 
-Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 使用管理员账号认证，已按 Master 隔离内存管理员 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新（默认 5 分钟有效期下约每 4 分钟刷新一次）；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。
+Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 使用管理员账号认证，已按 Master 隔离内存管理员 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新（默认 5 分钟有效期下约每 4 分钟刷新一次）；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。凭证缺失时 AuthManager 现可抛出带 `credentials_required` 代码的专用错误；`CredentialStore` 写入接口已定义，但 `credentials set` 隐藏密码录入、管理员登录验证和系统密钥库持久化仍待实现。
 
 MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
 
-OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。OpenApiOperationScanner 已实现基础 operation 枚举、非业务路径排除、缺失/重复 operationId 诊断。Schema 转换器现已支持常见 JSON Schema 结构、Parameter 本地引用和 JSON RequestBody 本地引用。新增参数序列化器和 operation 请求构建器，已把请求构建结果对齐 MasterHttpClient 的相对路径、Query、Header 和 JSON Body 接口；尚未与 MCP Tool 注册/执行流程集成，也未做构建或运行验证。文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。OpenApiOperationScanner 已实现基础 operation 枚举、非业务路径排除、缺失/重复 operationId 诊断。Schema 转换器现已支持常见 JSON Schema 结构、Parameter 本地引用和 JSON RequestBody 本地引用。新增参数序列化器和 operation 请求构建器，已把请求构建结果对齐 MasterHttpClient 的相对路径、Query、Header 和 JSON Body 接口；MasterHttpClient 支持 deepObject 查询键、受控 Header 和解码路径段穿越检查。尚未与 MCP Tool 注册/执行流程集成，也未做构建或运行验证。文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
