@@ -48,8 +48,8 @@ function readHidden(prompt: string): Promise<string> {
     emitKeypressEvents(input);
     process.stdout.write(prompt);
     input.setRawMode(true);
-    input.resume();
     input.on("keypress", onKeypress);
+    input.resume();
   });
 }
 
