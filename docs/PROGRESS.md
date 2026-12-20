@@ -24,25 +24,27 @@
 - [x] 架构文档更新运行时、SDK、STDIO 和部署设计。
 - [x] 开发规范增加 TypeScript、密钥保护和部署脚本约束。
 - [x] 明确 Linux 一键部署目标：x86_64、ARM64。
+- [x] 添加 Linux 部署脚本，支持 install、update、uninstall 和输出 STDIO 客户端配置。
+- [x] 部署脚本优先复用 Node.js LTS；需要安装时从官方发行源下载并校验 SHA-256。
+- [x] 添加 Master 注册表示例配置。
 - [x] 明确部署脚本提供 install、update、uninstall 和 STDIO 配置输出。
 - [x] 明确安装/更新保留配置，卸载默认保留配置和凭证。
 - [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
 
 ## 当前实现状态
 
-当前正在将最初的 Java/Maven 空骨架迁移为 TypeScript/Node.js 工程。业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
+已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux 一键部署脚本初版，支持 x86_64、ARM64、用户级安装、更新、卸载和输出客户端 STDIO 配置。脚本尚未实际执行或做运行验证。
 
-一键部署脚本属于正式交付范围；当前先建立脚本框架和安全约束，后续随配置格式与发布方式完善。
+业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
 
 ## 下一步计划
 
-1. 完成 TypeScript 工程骨架和 STDIO 入口。
-2. 完成 Linux x86_64/ARM64 一键部署脚本。
-3. 设计 Master 注册表和每个 Master 独立的凭证配置。
-4. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
-5. 实现通用 JSON HTTP Executor、响应转换和错误映射。
-6. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
-7. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
+1. 静态审查 TypeScript 工程和部署脚本；待用户授权后再执行依赖安装、构建或脚本验证。
+2. 设计 Master 注册表和每个 Master 独立的凭证配置。
+3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
+4. 实现通用 JSON HTTP Executor、响应转换和错误映射。
+5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
+6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
 
 ## 验证记录
 
