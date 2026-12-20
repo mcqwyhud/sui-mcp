@@ -47,7 +47,7 @@
 - [x] 增加 RequestBody 转换：支持 `application/json` 和 `application/*+json`，解析 RequestBody 本地 `$ref`，保留 required 与媒体类型；非 JSON 媒体类型明确标记为暂不支持。
 - [x] 增加 Parameter Object 本地 `$ref` 解析，并接入参数对象转换流程。
 - [x] 新增 OpenAPI 参数序列化器：支持 Path `simple`/`label`/`matrix`、Query `form`/`deepObject`/`spaceDelimited`/`pipeDelimited` 和 Header `simple` 常见形式；遇到未支持 style 显式失败。
-- [x] 新增 operation 请求构建器：合并 Path Item 与 Operation 参数、替换 Path 占位符、映射 Query/Header/JSON Body，并校验 RequestBody Schema。
+- [x] 新增 operation 请求构建器：合并 Path Item 与 Operation 参数、替换 Path 占位符、映射 Query/Header/JSON Body，并校验 RequestBody Schema，保留 application/*+json 媒体类型。
 - [x] MasterHttpClient 支持受控 Header 参数、JSON 媒体类型、查询参数编码、路径穿越/双重编码检查、请求/响应体限制和重定向禁止。
 - [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 全部差异、discriminator、对象属性数量约束、Parameter content、更多边界情况；尚未构建或测试，不能视为生产就绪。
 
@@ -57,9 +57,9 @@
 
 Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口。管理员凭证通过 `SystemCredentialStore` 保存：Windows 使用系统 Credential Manager，Linux 强制使用 Secret Service；`env:` 保留为开发兼容方式。`sui-mcp credentials set <master-id>` 使用隐藏密码输入，先验证管理员登录，成功后写入系统密钥库；缺失/失效凭证分别报告 `credentials_required` / `credentials_invalid`。Token 只保存在进程内存，按 Master 隔离。
 
-MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
+MasterHttpClient 已接入动态 Tool 执行链路：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，保护认证及传输请求头，并保留 OpenAPI JSON 媒体类型。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。尚未做构建或运行验证。
 
-OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。高风险操作通过 MCP `input_required` 请求用户确认，拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
