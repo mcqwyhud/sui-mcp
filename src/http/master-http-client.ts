@@ -39,7 +39,10 @@ export class MasterHttpClient {
 
     const url = this.#buildUrl(master.baseUrl, request.path, request.query);
     const body = request.body === undefined ? undefined : JSON.stringify(request.body);
-    if (body !== undefined && body.length > MAX_RESPONSE_BYTES) {
+    if (request.method === "GET" && body !== undefined) {
+      throw new Error("GET 请求不允许携带 JSON 请求体");
+    }
+    if (body !== undefined && Buffer.byteLength(body, "utf8") > MAX_RESPONSE_BYTES) {
       throw new Error("Master 请求体超过大小限制");
     }
 
