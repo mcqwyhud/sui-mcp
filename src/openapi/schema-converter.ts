@@ -138,6 +138,20 @@ function convert(
     if (referenceStack.has(reference)) {
       throw new UnsupportedOpenApiSchemaError(`检测到循环 Schema 引用：${reference}`);
     }
+    // OpenAPI 3.1 / JSON Schema 允许 $ref 与断言关键字并存。
+    // 当前转换器不合并 $ref siblings；若忽略它们会放宽输入约束，因此只允许纯注释字段。
+    const annotationKeys = new Set([
+      "$ref", "title", "description", "default", "example", "examples",
+      "deprecated", "readOnly", "writeOnly", "xml"
+    ]);
+    const unsupportedSibling = Object.keys(schema).find((key) =>
+      !annotationKeys.has(key) && !key.startsWith("x-")
+    );
+    if (unsupportedSibling) {
+      throw new UnsupportedOpenApiSchemaError(
+        "暂不支持带约束兄弟字段的 Schema $ref：" + unsupportedSibling
+      );
+    }
     const target = resolveOpenApiLocalReference(document, reference);
     const nextStack = new Set(referenceStack);
     nextStack.add(reference);
@@ -161,7 +175,26 @@ function convert(
     )) {
       throw new UnsupportedOpenApiSchemaError("enum 当前仅支持字符串、数字、布尔值或 null");
     }
-    return applyNullable(literalUnion(definition.enum), definition);
+    const enumSchema = literalUnion(definition.enum);
+    if (typeof definition.type === "string" || Array.isArray(definition.type)) {
+      const constraints = { ...definition };
+      delete constraints.enum;
+      const constrainedSchema = convert(constraints, document, referenceStack, depth + 1);
+      return z.intersection(enumSchema, constrainedSchema);
+    }
+    const validationKeys = [
+      "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+      "minLength", "maxLength", "pattern", "format", "minItems", "maxItems",
+      "minProperties", "maxProperties", "allOf", "anyOf", "oneOf", "not",
+      "const", "type"
+    ];
+    const unsupportedEnumConstraint = validationKeys.find((key) => Object.hasOwn(definition, key));
+    if (unsupportedEnumConstraint) {
+      throw new UnsupportedOpenApiSchemaError(
+        "enum 与约束字段组合尚未支持：" + unsupportedEnumConstraint
+      );
+    }
+    return applyNullable(enumSchema, definition);
   }
 
   if (Array.isArray(definition.oneOf)) {
