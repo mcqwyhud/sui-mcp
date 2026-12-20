@@ -1,53 +1,58 @@
-# Development Guide
+# 开发规范
 
-## 1. Repository workflow
+## 1. 仓库工作流程
 
-The repository is new and currently uses `main` directly. Keep commits focused and reviewable. Create additional branches when parallel work, release stabilization, or review isolation makes them useful.
+仓库目前处于初始化阶段，直接使用 `main` 分支。提交应保持范围明确、便于审查。出现并行开发、发布稳定或需要隔离评审时，再创建其他分支。
 
-Do not run build, test, package, deployment, or service-start commands unless the user explicitly authorizes them. Static source inspection and documentation review are allowed.
+未经用户明确授权，不运行构建、测试、打包、部署或启动服务的命令。允许进行静态源码检查和文档审查。
 
-## 2. Architecture boundaries
+## 2. 架构边界
 
-- This repository is an MCP adapter, not a replacement for Sui Master.
-- Master HTTP APIs and their existing services remain the business implementation.
-- Master remains the only authorization authority.
-- OpenAPI is the source of API operation and schema metadata.
-- MCP tool generation should be generic and data-driven, not duplicated by business module.
+- 本仓库是 MCP 协议适配层，不是 Sui Master 的替代品。
+- Master HTTP API 及其现有 Service 仍是业务实现。
+- Master 是唯一权限裁决方。
+- OpenAPI 是 API operation 和 Schema 元数据的来源。
+- MCP Tool 生成应由数据驱动并尽量通用，不按业务模块重复编写适配逻辑。
 
-## 3. API adaptation rules
+## 3. API 适配规则
 
-- Prefer stable OpenAPI `operationId` values for operation identity.
-- Generate deterministic, Master-qualified tool names and detect collisions.
-- Generate input schemas only from path/query/header/requestBody inputs.
-- Do not expose response fields as input arguments.
-- Do not register authentication lifecycle, health, page/static-resource, or internal operational endpoints as ordinary business tools.
-- Do not exclude ordinary business endpoints merely because they are write operations.
-- Keep unsupported operations visible in capability diagnostics.
-- Do not claim support for multipart, binary, streaming, or complex schema cases until the corresponding executor exists.
+- 优先使用 OpenAPI 的 `operationId` 作为稳定的 operation 身份。
+- 生成确定性、带 Master 命名空间的工具名，并检测命名冲突。
+- 输入 Schema 只能由 Path、Query、Header 和 requestBody 构建。
+- 不能把响应字段暴露为输入参数。
+- 登录/登出/Token 刷新、健康检查、页面/静态资源和内部运维接口不注册为普通业务 Tool。
+- 不能仅因为普通业务接口是写操作就将其排除。
+- 能力诊断中必须保留暂不支持的接口及原因。
+- 在对应执行器实现前，不得宣称支持 multipart、二进制、流式响应或复杂 Schema。
 
-## 4. HTTP execution rules
+## 4. HTTP 执行规则
 
-- Select Master only from the configured registry.
-- Never accept arbitrary destination URLs from tool arguments.
-- Attach the correct per-Master Bearer token.
-- Protect Authorization and transport headers from caller override.
-- Apply timeouts and request/response size limits.
-- Map HTTP errors faithfully, especially 401 and 403.
-- Avoid logging credentials or sensitive payloads.
+- Master 只能从可信配置的注册表中选择。
+- Tool 参数不能接受任意目标 URL。
+- 使用对应 Master 的 Bearer Token。
+- 防止调用方覆盖 Authorization 和其他受保护的传输 Header。
+- 设置超时以及请求/响应大小限制。
+- 忠实映射 HTTP 错误，尤其是 401 和 403。
+- 避免记录凭证和敏感请求/响应内容。
 
-## 5. Frontend coordination
+## 5. 前端联动检查
 
-This repository currently has no Vue frontend. If a future change modifies Master API contracts, DTOs, permissions, or response structures, inspect the corresponding Vue pages, API wrappers, stores, and permission directives in the `sui-master` repository. Record whether a frontend adjustment is required. Changes confined to this MCP repository or its documentation do not themselves require Vue changes.
+本仓库当前没有 Vue 前端。
 
-## 6. Change discipline
+如果未来修改影响到 Master API 契约、DTO、权限逻辑或响应结构，必须检查 `sui-master` 仓库中对应的 Vue 页面、API 封装、Store 和权限指令，并记录是否需要前端同步调整。
 
-For each meaningful change:
-1. Inspect the existing repository state and relevant source.
-2. Make the smallest coherent change.
-3. Review the changed files and their interaction with the architecture.
-4. Record decisions, limitations, and next steps in `docs/PROGRESS.md`.
-5. Do not claim a build or test passed if it was not run.
+仅修改本 MCP 仓库或其文档，不需要因此调整 Vue。
 
-## 7. Configuration and secrets
+## 6. 修改纪律
 
-Commit only safe examples with placeholders. Keep actual Master addresses, account credentials, JWTs, and deployment secrets out of version control. Document required configuration without embedding real values.
+每项有实际意义的修改都应遵循：
+
+1. 检查当前仓库状态和相关源码。
+2. 实施范围最小且逻辑完整的修改。
+3. 检查变更文件及其与整体架构的关系。
+4. 在 `docs/PROGRESS.md` 中记录决策、限制和后续步骤。
+5. 没有实际执行构建或测试时，不得声称构建或测试通过。
+
+## 7. 配置与密钥
+
+提交的配置示例只能包含安全占位值。真实 Master 地址、账号凭证、JWT 和部署密钥不得进入版本库。文档应说明所需配置，但不能嵌入真实值。
