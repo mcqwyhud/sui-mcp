@@ -1,4 +1,5 @@
 import { Entry } from "@napi-rs/keyring";
+import { EnvironmentCredentialProvider } from "./credential-provider.js";
 import type {
   CredentialStore,
   MasterCredential,
@@ -76,12 +77,18 @@ export class KeyringCredentialStore implements CredentialStore {
 
 export class SystemCredentialStore implements CredentialStore {
   readonly #keyring: KeyringCredentialStore;
+  readonly #environment: EnvironmentCredentialProvider;
 
-  constructor(keyring = new KeyringCredentialStore()) {
+  constructor(
+    keyring = new KeyringCredentialStore(),
+    environment = new EnvironmentCredentialProvider()
+  ) {
     this.#keyring = keyring;
+    this.#environment = environment;
   }
 
   get(reference: string): Promise<MasterCredential | undefined> {
+    if (reference.startsWith("env:")) return this.#environment.get(reference);
     return this.#keyring.get(reference);
   }
 
