@@ -2,16 +2,16 @@
 set -Eeuo pipefail
 
 APP_NAME="sui-mcp"
-NODE_MAJOR="\${SUI_MCP_NODE_MAJOR:-26}"
+NODE_MAJOR="${SUI_MCP_NODE_MAJOR:-26}"
 MIN_NODE_MAJOR=24
-INSTALL_ROOT="\${SUI_MCP_HOME:-$HOME/.local/opt/$APP_NAME}"
+INSTALL_ROOT="${SUI_MCP_HOME:-$HOME/.local/opt/$APP_NAME}"
 APP_DIR="$INSTALL_ROOT/app"
 RUNTIME_DIR="$INSTALL_ROOT/runtime"
-BIN_DIR="\${SUI_MCP_BIN_DIR:-$HOME/.local/bin}"
-CONFIG_DIR="\${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME"
+BIN_DIR="${SUI_MCP_BIN_DIR:-$HOME/.local/bin}"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME"
 CONFIG_FILE="$CONFIG_DIR/masters.json"
 COMMAND_PATH="$BIN_DIR/$APP_NAME"
-SCRIPT_ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '[%s] %s\n' "$APP_NAME" "$*"; }
 fail() { printf '[%s] 错误：%s\n' "$APP_NAME" "$*" >&2; exit 1; }
@@ -49,19 +49,19 @@ ensure_node() {
 
   log "安装官方 Node.js v$NODE_MAJOR LTS 运行时。"
   mkdir -p "$RUNTIME_DIR"
-  local base="https://nodejs.org/dist/latest-v\${NODE_MAJOR}.x"
+  local base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
   local temp
   temp="$(mktemp -d)"
   local archive checksum extracted
   curl -fsSL "$base/SHASUMS256.txt" -o "$temp/SHASUMS256.txt"
-  archive="$(awk -v arch="$ARCH" '$2 ~ ("^node-v[0-9]+\\.[0-9]+\\.[0-9]+-linux-" arch "\\.tar\\.xz$") {print $2; exit}' "$temp/SHASUMS256.txt")"
+  archive="$(awk -v arch="$ARCH" '$2 ~ ("^node-v[0-9]+\.[0-9]+\.[0-9]+-linux-" arch "\.tar\.xz$") {print $2; exit}' "$temp/SHASUMS256.txt")"
   [[ -n "$archive" ]] || fail "官方清单中没有 Linux $ARCH 的 Node.js 安装包。"
   checksum="$(awk -v file="$archive" '$2 == file {print $1; exit}' "$temp/SHASUMS256.txt")"
   [[ -n "$checksum" ]] || fail "无法取得 Node.js SHA-256。"
   curl -fsSL "$base/$archive" -o "$temp/$archive"
   printf '%s  %s\n' "$checksum" "$temp/$archive" | sha256sum -c - >/dev/null || fail "Node.js SHA-256 校验失败。"
 
-  extracted="\${archive%.tar.xz}"
+  extracted="${archive%.tar.xz}"
   tar -xJf "$temp/$archive" -C "$temp"
   rm -rf "$RUNTIME_DIR/$extracted"
   mv "$temp/$extracted" "$RUNTIME_DIR/$extracted"
@@ -79,8 +79,8 @@ write_launcher() {
   cat > "$COMMAND_PATH" <<EOF
 #!/usr/bin/env bash
 set -Eeuo pipefail
-export PATH="$node_bin_dir:\\$PATH"
-exec node "$APP_DIR/dist/index.js" "\\$@"
+export PATH="$node_bin_dir:\$PATH"
+exec node "$APP_DIR/dist/index.js" "\$@"
 EOF
   chmod 755 "$COMMAND_PATH"
 }
@@ -129,7 +129,7 @@ uninstall_app() {
   rmdir "$INSTALL_ROOT" 2>/dev/null || true
   log "程序文件和脚本安装的 Node.js 运行时已移除。"
   log "配置和凭证保留在：$CONFIG_FILE"
-  if [[ "\${1:-}" == "--purge-config" ]]; then
+  if [[ "${1:-}" == "--purge-config" ]]; then
     rm -rf "$CONFIG_DIR"
     log "已按显式要求删除配置目录。"
   fi
@@ -161,7 +161,7 @@ EOF
 }
 
 main() {
-  local action="\${1:-}"
+  local action="${1:-}"
   case "$action" in
     install)
       require_linux
@@ -174,7 +174,7 @@ main() {
       install_app
       ;;
     uninstall)
-      uninstall_app "\${2:-}"
+      uninstall_app "${2:-}"
       ;;
     print-config)
       print_config
