@@ -246,7 +246,7 @@ function ensureJsonResponsesSupported(
 }
 
 function validateOperationPath(path: string): void {
-  if (!path.startsWith("/api/") || path.startsWith("//") || /[?#\\\\]/.test(path)) {
+  if (!path.startsWith("/api/") || path.startsWith("//") || /[?#\\]/.test(path)) {
     throw new Error("OpenAPI operation 路径不是安全的相对业务 API 路径");
   }
   for (const segment of path.split("/")) {
