@@ -20,7 +20,7 @@ function escapePointerSegment(value: string): string {
 function resolveLocalReference(document: JsonObject, reference: string): unknown {
   if (!reference.startsWith("#/")) {
     throw new UnsupportedOpenApiSchemaError(
-      \`暂不支持 OpenAPI 外部引用：\${reference}\`
+      `暂不支持 OpenAPI 外部引用：${reference}`
     );
   }
 
@@ -29,7 +29,7 @@ function resolveLocalReference(document: JsonObject, reference: string): unknown
     const segment = rawSegment.replace(/~1/g, "/").replace(/~0/g, "~");
     if (!isObject(current) || !(segment in current)) {
       throw new UnsupportedOpenApiSchemaError(
-        \`OpenAPI 引用不存在：\${reference}\`
+        `OpenAPI 引用不存在：${reference}`
       );
     }
     current = current[segment];
@@ -125,7 +125,7 @@ function convert(
   if (typeof schema.$ref === "string") {
     const reference = schema.$ref;
     if (referenceStack.has(reference)) {
-      throw new UnsupportedOpenApiSchemaError(\`检测到循环 Schema 引用：\${reference}\`);
+      throw new UnsupportedOpenApiSchemaError(`检测到循环 Schema 引用：${reference}`);
     }
     const target = resolveLocalReference(document, reference);
     const nextStack = new Set(referenceStack);
@@ -237,7 +237,7 @@ function convert(
   }
 
   throw new UnsupportedOpenApiSchemaError(
-    \`暂不支持的 OpenAPI Schema 类型：\${String(type)}\`
+    `暂不支持的 OpenAPI Schema 类型：${String(type)}`
   );
 }
 
@@ -253,17 +253,17 @@ export function convertOpenApiParameterObject(
     }
     if (parameter.in !== "path" && parameter.in !== "query" && parameter.in !== "header") {
       throw new UnsupportedOpenApiSchemaError(
-        \`暂不支持的参数位置：\${String(parameter.in)}\`
+        `暂不支持的参数位置：${String(parameter.in)}`
       );
     }
     if (!isObject(parameter.schema)) {
-      throw new UnsupportedOpenApiSchemaError(\`参数缺少 Schema：\${parameter.name}\`);
+      throw new UnsupportedOpenApiSchemaError(`参数缺少 Schema：${parameter.name}`);
     }
     if (parameter.in === "header" && /^(authorization|cookie|host)$/i.test(parameter.name)) {
-      throw new UnsupportedOpenApiSchemaError(\`禁止由 Tool 输入控制安全请求头：\${parameter.name}\`);
+      throw new UnsupportedOpenApiSchemaError(`禁止由 Tool 输入控制安全请求头：${parameter.name}`);
     }
 
-    const key = \`\${String(parameter.in)}.\${parameter.name}\`;
+    const key = `${String(parameter.in)}.${parameter.name}`;
     let field = convertOpenApiSchema(parameter.schema, document);
     if (parameter.required === true || parameter.in === "path") {
       shape[key] = field;
