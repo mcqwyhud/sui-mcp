@@ -36,6 +36,7 @@ type PreparedTool = {
   operation: ScannedOperation;
   inputSchema: z.ZodType;
   highRisk: boolean;
+  destructive: boolean;
   name: string;
 };
 
@@ -82,6 +83,13 @@ function toolName(masterId: string, operation: ScannedOperation): string {
   const prefix = "sui_" + masterId + "_";
   const availableOperationLength = Math.max(1, 96 - prefix.length - suffix.length - 1);
   return prefix + operationPart.slice(0, availableOperationLength) + "_" + suffix;
+}
+
+function isDestructive(operation: ScannedOperation): boolean {
+  const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
+  return operation.method === "delete"
+    || (operation.method !== "get"
+      && /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic));
 }
 
 function containsSensitiveSchema(
@@ -339,6 +347,7 @@ export class MasterToolCatalog {
               operation,
               inputSchema: createInputSchema(document, operation),
               highRisk: isHighRisk(operation, document),
+              destructive: isDestructive(operation),
               name
             });
             diagnostics.push({ identity: operation.identity, status: "registered", toolName: name });
@@ -452,7 +461,7 @@ export class MasterToolCatalog {
               inputSchema: tool.inputSchema,
               annotations: {
                 readOnlyHint: tool.operation.method === "get",
-                destructiveHint: tool.highRisk,
+                destructiveHint: tool.destructive,
                 idempotentHint: ["get", "put", "delete"].includes(tool.operation.method),
                 openWorldHint: true
               }
