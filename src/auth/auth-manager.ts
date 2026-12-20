@@ -167,7 +167,7 @@ export class AuthManager {
         body: JSON.stringify({ username: credential.username, password: credential.password })
       });
     } catch (error) {
-      if (error instanceof Error && error.message.includes("HTTP 401")) {
+      if (error instanceof Error && (error.message.includes("HTTP 401") || error.message.includes("HTTP 403"))) {
         throw new CredentialsInvalidError(master);
       }
       throw error;
