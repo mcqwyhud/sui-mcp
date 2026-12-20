@@ -35,7 +35,9 @@ CredentialProvider 按凭证引用读取指定 Master 的 AI 专用管理员账�
 
 Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`password`，成功响应的 `data.token` 为管理员 JWT；没有独立 Refresh Token。Master `MasterConfig.jwtExpiration` 默认值为 300000 毫秒（5 分钟）；`JwtUtil.canRefreshToken` 的默认刷新窗口是过期前 30 分钟。由于默认 JWT 生命周期只有 5 分钟，因此 Token 签发后即处于可刷新窗口，客户端应按 `iat`/`exp` 安排刷新，而不是等待进入 30 分钟窗口。当前 AuthManager 在默认 5 分钟有效期下，约在签发后 4 分钟刷新，为过期留出约 1 分钟余量；若部署配置修改 JWT 有效期，则按 Token 实际 `iat`/`exp` 计算。刷新失败时重新登录；业务 API 返回 401 后由调用方触发一次认证恢复并最多重放原请求一次，403 不触发刷新或重试。
 
-当前先定义凭证接口并提供环境变量引用实现，供开发和初始集成使用。正式桌面部署目标是 Windows Credential Manager 与 Linux Secret Service；系统密钥库实现以可插拔 Provider 接入。Token 仅驻留进程内存，STDIO 进程退出后清除。任何 Provider 都不得在日志、工具描述、异常信息或能力报告中输出凭证。
+当前已实现 `SystemCredentialStore`：`keyring:` 引用通过 `@napi-rs/keyring` 保存到 Windows Credential Manager 或 Linux Secret Service；Linux 显式固定 Secret Service，缺少服务时失败关闭。`env:` 环境变量 Provider 保留为开发/兼容入口。每个 Master 的引用固定为 `keyring:master/<master-id>`，避免凭证跨 Master 共享。Token 仅驻留进程内存，STDIO 进程退出后清除。
+
+本机命令 `sui-mcp credentials set <master-id>` 通过交互式终端隐藏输入密码，先向 Master 验证管理员登录，成功后才写入系统密钥库；登录失败不会覆盖旧凭证。密码不得通过 MCP Tool 参数或普通 AI 对话录入。凭证缺失/失效分别通过 `credentials_required` / `credentials_invalid` 状态报告。
 
 首次调用某个 Master 的业务工具时，如果凭证缺失，MCP 应向 AI 客户端返回机器可识别的 `credentials_required` 状态，而不是无限重试登录或误报权限不足。AI 客户端可以在对话中提示用户补录，但密码不能经过模型上下文或普通 Tool 参数。由于 STDIO 的 stdin/stdout 已被 MCP 协议占用，首期使用独立本地命令 `sui-mcp credentials set <master-id>` 完成隐藏输入；该命令先验证管理员登录，成功后再写入 Windows Credential Manager 或 Linux Secret Service。失败不保存新凭证，更新凭证时不提前覆盖旧凭证。
 
@@ -43,11 +45,11 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
 
-当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 成功状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths` 对象。Operation 枚举、引用解析、缓存和能力诊断仍待实现。
+当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、页面/字典等非业务路径排除，并诊断缺失/重复 operationId。
 
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
-解析 OpenAPI operation，并解析 Schema 引用。分阶段支持常见 JSON Schema/OpenAPI 结构，包括 `$ref`、循环引用检测、对象属性、数组、required 字段、enum、format、nullable，以及常见组合结构（`allOf`、`oneOf`、`anyOf`）。遇到递归引用时必须安全失败，不能无限循环。
+Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。尚未全面覆盖 discriminator、所有 3.0/3.1 差异和复杂 Schema；无法安全表达的 operation 会跳过并记录诊断。
 
 ### OperationFilter（接口筛选器）
 
@@ -68,7 +70,7 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 工具描述应综合 OpenAPI 的 summary、description、tags、HTTP 方法/路径上下文以及输入参数语义，生成便于 AI 理解的说明。
 
-工具输入 Schema 只能由请求输入构建：path 参数、query 参数、允许使用的 header 参数和 requestBody。响应 Schema 描述的是输出，不能错误地作为输入参数暴露。
+工具输入 Schema 只能由请求输入构建：path 参数、query 参数、受控 header 参数和 JSON requestBody。响应 Schema 不会作为输入参数暴露。当前 `MasterToolCatalog` 已为每个启用的 Master 动态生成带 Master 命名空间的工具名，并使用 summary/description/operationId 生成描述；`sui_master_status` 和 `sui_refresh_tools` 提供状态查询及无重启刷新。
 
 ### HttpRequestBuilder 与 HttpExecutor（请求构建器与执行器）
 
@@ -76,7 +78,7 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 执行器必须使用所选注册项中的固定基础 URL，附加对应的 Bearer Token，设置超时和响应大小限制，并防止凭证被转发到其他来源。
 
-当前 `MasterHttpClient` 已实现上述基础请求层：调用方只能指定注册表中的 Master ID、HTTP 方法、相对 API 路径、受控 Query 参数和 JSON 请求体；请求目标由注册表基础 URL 解析并校验同源，禁止 HTTP 重定向，只发送必要的 Accept、Content-Type 和 Authorization 头。默认请求超时 30 秒，请求/响应体上限为 4 MiB。收到 HTTP 401 时通过 AuthManager 恢复管理员 JWT 并最多重放一次；第二次 401 作为普通响应交给上层处理，HTTP 403 不触发刷新或重试。当前尚未接入动态 MCP Tool 执行器，亦未运行构建或集成验证。
+当前 `parameter-serializer.ts` 支持常见 Path `simple`/`label`/`matrix`、Query `form`/`deepObject`/`spaceDelimited`/`pipeDelimited` 和 Header `simple` 序列化；未支持 style 或 `allowReserved=true` 显式失败。`operation-request-builder.ts` 合并 Path Item/Operation 参数，映射 Path/Query/Header/JSON Body，并校验 RequestBody Schema。`MasterHttpClient` 只接受注册表 Master ID 和相对路径，限制同源、禁止重定向，校验路径穿越、受控 Header、请求/响应体大小和超时；401 恢复一次管理员认证并最多重放一次，403 不刷新。已由动态 Tool Catalog 调用该请求链路，但尚未构建或集成验证。
 
 ### ResponseMapper（响应转换器）
 
@@ -148,7 +150,7 @@ Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema �
 
 ## 7. 缓存与刷新
 
-按内容哈希或可用的 ETag 等校验标识缓存每个 Master 最近一次有效的 OpenAPI 快照。刷新时必须先构建并校验完整的新快照，再原子替换当前快照。刷新失败时保留最近一次有效快照，并报告刷新失败。
+后续应按内容哈希或 ETag 缓存每个 Master 的 OpenAPI 快照。当前刷新会先获取并转换新文档，再替换动态工具注册；持久化缓存和刷新失败时的最近有效快照保留策略仍需完善。
 
 除非底层 operation 身份或配置的 Master 身份发生变化，否则工具身份应在文档刷新前后保持稳定。
 
