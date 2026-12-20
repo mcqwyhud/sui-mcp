@@ -37,16 +37,12 @@ function getAccount(reference: string): string {
 
 function createEntry(reference: string): Entry {
   const account = getAccount(reference);
-  try {
-    if (process.platform === "linux") {
-      return new Entry(SERVICE_NAME, account, {
-        linux: { store: "secret-service" }
-      });
-    }
-    return new Entry(SERVICE_NAME, account);
-  } catch (error) {
-    throw keyringError(error);
+  if (process.platform === "linux") {
+    return new Entry(SERVICE_NAME, account, {
+      linux: { store: "secret-service" }
+    });
   }
+  return new Entry(SERVICE_NAME, account);
 }
 
 /**
