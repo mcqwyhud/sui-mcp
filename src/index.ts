@@ -32,7 +32,7 @@ async function main(): Promise<void> {
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
   const http = new MasterHttpClient(registry, auth);
-  const catalog = new MasterToolCatalog(registry, auth, http);
+  const catalog = new MasterToolCatalog(registry, http);
 
   // 尽早加载工具目录；缺少凭证时保留状态工具，允许用户先完成本机凭证配置。
   await catalog.refresh();
