@@ -237,7 +237,7 @@ export function buildOpenApiOperationRequest(
   requestContentType?: string
 ): OpenApiOperationRequest {
   const serialized = serializeOpenApiParameters(templatePath, parameters, input);
-  const hasBody = Object.hasOwn(input, "body");
+  const hasBody = Object.hasOwn(input, "body") && input.body !== undefined;
   if (requestBodyRequired && !hasBody) {
     throw new UnsupportedParameterSerializationError("缺少必填 JSON 请求体：body");
   }
