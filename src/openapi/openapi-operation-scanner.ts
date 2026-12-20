@@ -99,15 +99,9 @@ export class OpenApiOperationScanner {
         return Object.freeze({ ...item, status: "excluded", reason: exclusion });
       }
 
-      if (!item.operationId) {
-        return Object.freeze({
-          ...item,
-          status: "skipped",
-          reason: "缺少 operationId，无法生成稳定的 MCP Tool 身份"
-        });
-      }
-
-      const knownSkipReason = SKIPPED_OPERATION_IDS.get(item.operationId);
+      const knownSkipReason = item.operationId
+        ? SKIPPED_OPERATION_IDS.get(item.operationId)
+        : undefined;
       if (knownSkipReason) {
         return Object.freeze({
           ...item,
@@ -116,11 +110,22 @@ export class OpenApiOperationScanner {
         });
       }
 
-      if ((operationIdCounts.get(item.operationId) ?? 0) > 1) {
+      const duplicateOperationId = item.operationId !== undefined
+        && (operationIdCounts.get(item.operationId) ?? 0) > 1;
+      if (!item.operationId || duplicateOperationId) {
+        let hash = 2166136261;
+        for (const character of item.identity) {
+          hash ^= character.charCodeAt(0);
+          hash = Math.imul(hash, 16777619);
+        }
+        const generatedOperationId = "auto_" + item.method + "_" + (hash >>> 0).toString(16).padStart(8, "0");
         return Object.freeze({
           ...item,
-          status: "skipped",
-          reason: "operationId 重复，冲突的接口均不注册"
+          operationId: generatedOperationId,
+          status: "eligible",
+          reason: !item.operationId
+            ? "OpenAPI 未提供 operationId，已根据 HTTP 方法和路径生成稳定 ID"
+            : "OpenAPI operationId 重复，已根据 HTTP 方法和路径生成独立 ID"
         });
       }
 
