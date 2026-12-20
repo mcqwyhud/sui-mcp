@@ -74,11 +74,12 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 
 ## 本轮静态审查修正（2026-12-21）
 
-- [x] 对照 `sui-master` `feature/ai-integration-foundation` 分支 Controller 路由清单，发现并排除暂缓接入的 `/api/payment-config/**`。
+- [x] 对照 `sui-master` `feature/ai-integration-foundation` 分支全部 Web Controller 路由清单，发现并排除暂缓接入的 `/api/payment-config/**`。
 - [x] 跳过 Master 已明确标注未实现的 `createNode`；继续跳过未实现的 `assignUserRoles`，避免把返回成功但不执行的接口暴露为可执行工具。
 - [x] 扩展高风险确认关键词，覆盖配置写入、CDK 创建/兑换、支付/资金操作、启停和解锁等语义；普通 GET 查询不因这些关键词触发确认。
 - [x] 修复 Schema 转换中 `additionalProperties` 默认语义、required 但未声明 properties 的字段、min/maxProperties 和 OpenAPI 3.0 exclusiveMinimum/exclusiveMaximum。
 - [x] 对无法精确表达的 `oneOf`、const、条件 Schema、uniqueItems 等关键字失败关闭，避免把约束错误放宽后注册。
+- [x] 静态检查 Windows 部署脚本时修复 Node ZIP 解压目录名截断问题，并优先依据操作系统架构识别 ARM64，避免仿真进程架构误判。
 - [ ] 真实 Master OpenAPI 运行时覆盖、TypeScript 构建/测试及 Windows/Linux 实机验证仍未执行。
 
 ## 验证记录
