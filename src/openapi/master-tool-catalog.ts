@@ -277,6 +277,9 @@ function createInputSchema(
   if (operation.operation.requestBody === undefined) {
     return parameterSchema;
   }
+  if (operation.method === "get") {
+    throw new Error("GET operation 声明了 JSON RequestBody，当前 HTTP 执行器不支持 GET 请求体");
+  }
 
   const requestBody = convertOpenApiRequestBody(operation.operation.requestBody, document);
   return parameterSchema.extend({
