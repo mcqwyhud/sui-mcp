@@ -24,7 +24,8 @@ const EXCLUDED_EXACT_PATHS = new Set([
   "/api/payment/return"
 ]);
 const SKIPPED_OPERATION_IDS = new Map([
-  ["assignUserRoles", "Master 已明确标注该接口尚未实现，不注册为可执行 Tool"]
+  ["assignUserRoles", "Master 已明确标注该接口尚未实现，不注册为可执行 Tool"],
+  ["createNode", "Master 已明确标注该接口尚未实现，不注册为可执行 Tool"]
 ]);
 const EXCLUDED_PREFIXES = [
   "/api/auth",
@@ -32,6 +33,7 @@ const EXCLUDED_PREFIXES = [
   "/api/menu",
   "/api/dict",
   "/api/dict-item",
+  "/api/payment-config",
   "/actuator",
   "/swagger-ui",
   "/v3/api-docs"
