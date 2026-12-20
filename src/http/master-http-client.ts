@@ -132,7 +132,7 @@ export class MasterHttpClient {
       response = await this.#fetch(url, {
         method,
         headers,
-        body: method === "GET" ? undefined : body,
+        ...(method === "GET" || body === undefined ? {} : { body }),
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
