@@ -56,15 +56,15 @@ function readHidden(prompt: string): Promise<string> {
 /** 本地安全凭证录入入口；密码不进入 MCP stdin/stdout 协议或 AI 对话。 */
 export async function runCredentialCommand(args: readonly string[]): Promise<boolean> {
   if (args.length === 0 || args[0] !== "credentials") return false;
-  if (args[1] !== "set" || !args[2]) {
+  if (args[1] !== "set") {
     throw new Error("用法：sui-mcp credentials set <master-id>");
   }
+  const masterId = args[2];
+  if (!masterId) throw new Error("用法：sui-mcp credentials set <master-id>");
 
   if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") {
     throw new Error("凭证录入必须在本机交互式终端执行，不能通过 AI 对话或管道传递密码");
   }
-
-  const masterId = args[2];
   const config = await loadMasterRegistryConfig();
   const registry = new MasterRegistry(config);
   const master = registry.get(masterId);
