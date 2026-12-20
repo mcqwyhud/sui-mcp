@@ -239,7 +239,7 @@ function ensureJsonResponsesSupported(
       }
       if (!isRecord(mediaValue)) throw new Error("Response 媒体类型定义无效：" + mediaType);
       if (mediaValue.schema !== undefined && containsBinarySchema(mediaValue.schema, document)) {
-        throw new Error("响应 Schema 包含 binary 数据，必须使用专用文件适配器");
+        throw new Error("响应 Schema 包含 binary 数据；文件下载/预览不属于 Sui MCP 支持范围");
       }
     }
   }
