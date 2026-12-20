@@ -37,7 +37,7 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 
 ## 当前状态
 
-仓库已迁移为 TypeScript / Node.js 工程骨架，并提供初版 Linux 一键部署脚本。Master 注册表、OpenAPI 自动适配和业务 Tools 尚未实现；文件传输和少见 Schema 结构在专用适配器完成前必须明确标记为不支持。
+仓库已迁移为 TypeScript / Node.js 工程骨架，并提供 Linux Bash 与 Windows PowerShell 一键部署脚本。Master 注册表、OpenAPI 自动适配和业务 Tools 尚未实现；文件传输和少见 Schema 结构在专用适配器完成前必须明确标记为不支持。
 
 ## 技术基线
 
@@ -46,23 +46,33 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 - 使用 Zod 4 定义和校验 MCP Tool 输入 Schema，使用 TypeScript 严格类型检查。
 - 第一版不引入 Web 框架、Spring 类框架或数据库；先使用 STDIO 传输，工具处理逻辑与传输层解耦。
 - 后续增加 Streamable HTTP 前，必须先完成客户端认证、Origin/Host 校验、TLS/反向代理约束、速率限制和会话主体绑定设计。
-- Linux 部署目标覆盖 x86_64 和 ARM64；部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
+- Linux 部署目标覆盖 x86_64 和 ARM64；Windows 首期目标为 x64，ARM64 需在对应设备上验证。部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
 
-## Linux 一键部署
+## 一键部署
 
-在运行 AI 客户端的 Linux 主机上，先取得本仓库源码，再执行：
+### Linux
+
+在运行 AI 客户端的 Linux 主机上取得本仓库源码后执行：
 
 ```bash
 bash scripts/deploy.sh install
-```
-
-查看 AI 客户端 STDIO 配置：
-
-```bash
 bash scripts/deploy.sh print-config
 ```
 
-脚本目标为 x86_64 和 ARM64，默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。更新前先更新本地 Git 工作区，再执行 `bash scripts/deploy.sh update`。卸载使用 `bash scripts/deploy.sh uninstall`，默认保留配置和凭证；只有显式添加 `--purge-config` 才会删除配置。
+更新前先更新本地 Git 工作区，再执行 `bash scripts/deploy.sh update`。卸载使用 `bash scripts/deploy.sh uninstall`，默认保留配置和凭证；只有显式添加 `--purge-config` 才会删除配置。
+
+### Windows 10/11
+
+在运行 AI 客户端的 Windows 主机上取得本仓库源码后，使用 PowerShell 执行：
+
+```powershell
+.\\scripts\\deploy.ps1 -Action install
+.\\scripts\\deploy.ps1 -Action print-config
+```
+
+更新前先更新本地 Git 工作区，再执行 `.\\scripts\\deploy.ps1 -Action update`。卸载使用 `.\\scripts\\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
+
+Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
 STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户端能够启动该进程的主机上。把程序安装到远程 VPS 并不会自动提供远程 MCP 连接；远程连接将在未来 Streamable HTTP 阶段实现。
 
