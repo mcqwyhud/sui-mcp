@@ -109,7 +109,7 @@ install_app() {
   fi
 
   # 先将旧版本移入备份目录；新版本替换失败时恢复旧版本，避免升级失败后丢失可用安装。
-  local backup_app="$INSTALL_ROOT/app.backup.$"
+  local backup_app="$INSTALL_ROOT/app.backup.$BASHPID"
   rm -rf "$backup_app"
   if [[ -d "$APP_DIR" ]]; then
     mv "$APP_DIR" "$backup_app"
