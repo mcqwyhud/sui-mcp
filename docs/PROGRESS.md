@@ -81,6 +81,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 对无法精确表达的 `oneOf`、const、条件 Schema、uniqueItems 等关键字失败关闭，避免把约束错误放宽后注册。
 - [x] 静态检查 Windows 部署脚本时修复 Node ZIP 解压目录名截断问题，并优先依据操作系统架构识别 ARM64，避免仿真进程架构误判。
 - [ ] 真实 Master OpenAPI 运行时覆盖、TypeScript 构建/测试及 Windows/Linux 实机验证仍未执行。
+- [x] 静态审查发现部署升级原先先删除旧程序目录再替换；Linux/Windows 脚本现先保留旧版本备份，替换失败时尝试恢复旧版本。此回滚路径尚未在实机执行验证。
 
 ## 验证记录
 
