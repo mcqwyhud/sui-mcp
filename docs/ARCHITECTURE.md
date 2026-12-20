@@ -31,7 +31,9 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 ### CredentialProvider / AuthManager（凭证提供器与认证管理器）
 
-为指定 Master 获取 AI 专用管理员账号的凭证，并取得或提供对应 JWT。密钥必须来自受保护的密钥来源或本地受保护配置。凭证不得出现在日志、工具描述、异常信息或能力报告中。
+CredentialProvider 按凭证引用读取指定 Master 的账号凭证；AuthManager 后续负责使用该凭证登录 Master、维护 JWT 生命周期并按 Master 隔离缓存。注册表只保存凭证引用，不保存秘密值。
+
+当前先定义凭证接口并提供环境变量引用实现，供开发和初始集成使用。正式桌面部署目标是 Windows Credential Manager 与 Linux Secret Service；系统密钥库实现以可插拔 Provider 接入。Token 仅驻留进程内存，STDIO 进程退出后清除。任何 Provider 都不得在日志、工具描述、异常信息或能力报告中输出凭证。
 
 ### OpenApiDocumentLoader（OpenAPI 文档加载器）
 
