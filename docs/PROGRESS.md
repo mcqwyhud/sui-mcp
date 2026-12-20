@@ -44,13 +44,14 @@
 - [x] 明确安装/更新保留配置，卸载默认保留配置和凭证。
 - [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
 
-- [x] 新增 OpenAPI Schema → Zod 转换器基础版：支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、必填字段、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf；参数对象支持 path/query/header 分组，并禁止 Tool 控制 Authorization/Cookie/Host。
+- [x] 新增 OpenAPI Schema → Zod 转换器基础版：支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、必填字段、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、anyOf/allOf；`oneOf`、const、条件 Schema、uniqueItems 等无法精确表达的约束失败关闭；参数对象支持 path/query/header 分组，并禁止 Tool 控制 Authorization/Cookie/Host。
 - [x] 增加 RequestBody 转换：支持 `application/json` 和 `application/*+json`，解析 RequestBody 本地 `$ref`，保留 required 与媒体类型；非 JSON 媒体类型明确标记为暂不支持。
 - [x] 增加 Parameter Object 本地 `$ref` 解析，并接入参数对象转换流程。
 - [x] 新增 OpenAPI 参数序列化器：支持 Path `simple`/`label`/`matrix`、Query `form`/`deepObject`/`spaceDelimited`/`pipeDelimited` 和 Header `simple` 常见形式；遇到未支持 style 显式失败。
 - [x] 新增 operation 请求构建器：合并 Path Item 与 Operation 参数、替换 Path 占位符、映射 Query/Header/JSON Body，并校验 RequestBody Schema，保留 application/*+json 媒体类型。
 - [x] MasterHttpClient 支持受控 Header 参数、JSON 媒体类型、查询参数编码、路径穿越/双重编码检查、请求/响应体限制和重定向禁止。
-- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 全部差异、discriminator、对象属性数量约束、Parameter content、更多边界情况；尚未构建或测试，不能视为生产就绪。
+- [x] Schema 转换器补充 `minProperties`/`maxProperties`、默认 `additionalProperties=true` 保留字段、OpenAPI 3.0 布尔式 exclusiveMinimum/exclusiveMaximum；对 `oneOf`、const、条件 Schema、uniqueItems 等尚未精确支持的约束失败关闭。
+- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 全部差异、discriminator、Parameter content、更多边界情况；尚未构建或测试，不能视为生产就绪。
 
 ## 当前实现状态
 
@@ -62,15 +63,23 @@ Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口�
 
 MasterHttpClient 已接入动态 Tool 执行链路：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，保护认证及传输请求头，并保留 OpenAPI JSON 媒体类型。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。尚未做构建或运行验证。
 
-OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。缺失或重复 operationId 会根据 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明；已明确未实现的 assignUserRoles 仍跳过。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；multipart 上传、非 JSON/binary 下载和预览会被标记 unsupported，不会误注册为 JSON Tool；后续仍需专用文件适配器。
+OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。缺失或重复 operationId 会根据 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明；已明确未实现的 `assignUserRoles`、`createNode` 仍跳过；支付配置 `/api/payment-config` 按既定暂缓范围排除。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移、配置变更、CDK 创建/兑换及资金相关等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；multipart 上传、非 JSON/binary 下载和预览会被标记 unsupported，不会误注册为 JSON Tool；后续仍需专用文件适配器。
 
 ## 下一步计划
 
-1. 静态审查所有 TypeScript 文件、MCP SDK 2.6.0 API 兼容性、凭证库平台包和 Windows/Linux 部署脚本；未经授权不执行构建、测试或部署。
-2. 基于真实 Master OpenAPI 实际加载结果，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别规则，确保不会漏掉高风险写操作。
-3. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
-4. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
-5. JSON API 闭环稳定后，再增加 multipart/文件上传、二进制下载/预览和远程 Streamable HTTP。
+1. 取得实际部署 Master 的 OpenAPI JSON，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别；当前只完成 Master 源码 Controller 映射的静态对照，不能代替运行时 OpenAPI 结果。
+2. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
+3. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
+4. JSON API 闭环稳定后，再增加 multipart/文件上传、二进制下载/预览和远程 Streamable HTTP。
+
+## 本轮静态审查修正（2026-12-21）
+
+- [x] 对照 `sui-master` `feature/ai-integration-foundation` 分支 Controller 路由清单，发现并排除暂缓接入的 `/api/payment-config/**`。
+- [x] 跳过 Master 已明确标注未实现的 `createNode`；继续跳过未实现的 `assignUserRoles`，避免把返回成功但不执行的接口暴露为可执行工具。
+- [x] 扩展高风险确认关键词，覆盖配置写入、CDK 创建/兑换、支付/资金操作、启停和解锁等语义；普通 GET 查询不因这些关键词触发确认。
+- [x] 修复 Schema 转换中 `additionalProperties` 默认语义、required 但未声明 properties 的字段、min/maxProperties 和 OpenAPI 3.0 exclusiveMinimum/exclusiveMaximum。
+- [x] 对无法精确表达的 `oneOf`、const、条件 Schema、uniqueItems 等关键字失败关闭，避免把约束错误放宽后注册。
+- [ ] 真实 Master OpenAPI 运行时覆盖、TypeScript 构建/测试及 Windows/Linux 实机验证仍未执行。
 
 ## 验证记录
 
