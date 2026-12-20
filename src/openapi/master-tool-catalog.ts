@@ -112,7 +112,7 @@ function containsSensitiveSchema(
   }
   if (isRecord(schema.properties)) {
     for (const [name, property] of Object.entries(schema.properties)) {
-      if (/(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(name)
+      if (/(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(name)
         || containsSensitiveSchema(property, document, references, depth + 1)) {
         return true;
       }
@@ -139,7 +139,7 @@ function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boo
   if (operation.method === "delete"
     || (operation.method !== "get"
       && /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic))
-    || /(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(operation.path)) {
+    || /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(operation.path)) {
     return true;
   }
 
@@ -151,7 +151,7 @@ function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boo
   ];
   for (const parameter of resolveOpenApiParameters(parameters, document)) {
     if (isRecord(parameter) && typeof parameter.name === "string"
-      && /(password|passwd|token|secret|credential|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
+      && /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
       return true;
     }
   }
