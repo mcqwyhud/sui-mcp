@@ -71,7 +71,7 @@ export async function loadMasterRegistryConfig(
 
   if (process.platform !== "win32" && (fileInfo.mode & 0o077) !== 0) {
     throw new Error(
-      \`配置文件权限过于宽松，请将其权限设置为仅当前用户可读写：${configPath}\`
+      `配置文件权限过于宽松，请将其权限设置为仅当前用户可读写：${configPath}`
     );
   }
 
@@ -81,21 +81,21 @@ export async function loadMasterRegistryConfig(
   try {
     parsedJson = JSON.parse(raw);
   } catch {
-    throw new Error(\`Master 配置文件不是有效的 JSON：${configPath}\`);
+    throw new Error(`Master 配置文件不是有效的 JSON：${configPath}`);
   }
 
   const result = MasterRegistryConfigSchema.safeParse(parsedJson);
   if (!result.success) {
     const details = result.error.issues
-      .map((issue) => \`${issue.path.join(".") || "(root)"}: ${issue.message}\`)
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
       .join("; ");
-    throw new Error(\`Master 配置校验失败：${details}\`);
+    throw new Error(`Master 配置校验失败：${details}`);
   }
 
   const seen = new Set<string>();
   for (const master of result.data.masters) {
     if (seen.has(master.id)) {
-      throw new Error(\`Master ID 重复：${master.id}\`);
+      throw new Error(`Master ID 重复：${master.id}`);
     }
     seen.add(master.id);
   }
@@ -103,7 +103,7 @@ export async function loadMasterRegistryConfig(
   return Object.freeze({
     schemaVersion: 1,
     masters: Object.freeze(result.data.masters.map((master) =>
-      Object.freeze({ ...master, baseUrl: new URL(master.baseUrl).toString().replace(/\\/$/, "") })
+      Object.freeze({ ...master, baseUrl: new URL(master.baseUrl).toString().replace(/\/$/, "") })
     ))
   });
 }
