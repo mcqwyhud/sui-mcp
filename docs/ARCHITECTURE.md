@@ -25,7 +25,7 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 ### MasterRegistry（Master 注册表）
 
-保存已配置的 Master 实例。每个实例具有稳定的本地标识、名称、固定的基础 URL、启用状态、OpenAPI 文档路径和凭证引用。配置文件带 schemaVersion，启动时严格校验 ID 唯一性、URL 协议和字段范围。注册表由本地配置控制，不能由 MCP 调用方临时指定目标。
+保存已配置的 Master 实例。每个实例具有稳定的本地标识、名称、固定的基础 URL、启用状态、OpenAPI 文档路径和凭证引用。`baseUrl` 是完整基础地址，格式为 `https://域名或IP:端口/可选部署前缀`；协议、主机、端口和反向代理子路径统一放在该 URL 中，不另设容易产生歧义的 host/port 字段。例如 `https://master.example.com:8443`、`https://192.0.2.10:9443` 或 `https://master.example.com:8443/sui`。认证接口、OpenAPI 路径和业务 API 都相对于该基础地址构建。远程 Master 必须使用 HTTPS；仅 localhost/回环地址允许 HTTP。配置文件带 schemaVersion，启动时严格校验 ID 唯一性、URL 协议和字段范围。注册表由本地配置控制，不能由 MCP 调用方临时指定目标。
 
 当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录，也可通过 SUI_MCP_CONFIG 指定路径。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
 
@@ -154,7 +154,7 @@ Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema �
 
 通过服务端注册表标识或明确的工具命名空间选择 Master。MCP 调用方不能提供 URL、主机、协议或任意路径前缀来重定向请求。
 
-每个 Master 分别维护基础 URL、凭证引用、OpenAPI 快照和工具命名空间。不同 Master 的凭证不能隐式共享。
+每个 Master 分别维护基础 URL（含域名/IP、端口和可选部署路径前缀）、凭证引用、OpenAPI 快照和工具命名空间。新增 Master 只需在本地 `masters.json` 的 `masters` 数组中增加一项，并使用独立 ID 与 `keyring:master/<id>` 凭证引用；不同 Master 的凭证不能隐式共享。
 
 ## 9. 运行时与协议基线
 
