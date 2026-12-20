@@ -45,11 +45,11 @@ MCP 启动时会尝试为每个启用的 Master 加载 OpenAPI。凭证缺失或
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
 
-当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、管理员个人中心、菜单/字典/字典项等非业务路径排除；已明确未实现的 assignUserRoles operation 也跳过，缺失或重复 operationId 时按 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明。
+当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、管理员个人中心、菜单/字典/字典项、暂缓接入的支付配置等路径排除；已明确未实现的 assignUserRoles 和 createNode operation 也跳过。缺失或重复 operationId 时按 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明。
 
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
-Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。尚未全面覆盖 discriminator、所有 3.0/3.1 差异和复杂 Schema；无法安全表达的 operation 会跳过并记录诊断。响应非 JSON 媒体类型或 binary Schema 的下载/预览接口不会注册为普通 JSON Tool；multipart 上传同样由 RequestBody 转换器显式拒绝。
+Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、minProperties/maxProperties、基础类型、enum、常见字符串/数字约束（含 OpenAPI 3.0 布尔式 exclusiveMinimum/exclusiveMaximum）、nullable、anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。`oneOf` 不再近似转换为普通 union，而是失败关闭并标记 unsupported；const、not、条件 Schema、uniqueItems 等尚未支持的约束同样失败关闭。尚未全面覆盖 discriminator 和所有 3.0/3.1 差异；无法安全表达的 operation 会跳过并记录诊断。响应非 JSON 媒体类型或 binary Schema 的下载/预览接口不会注册为普通 JSON Tool；multipart 上传同样由 RequestBody 转换器显式拒绝。
 
 ### OperationFilter（接口筛选器）
 
@@ -57,10 +57,10 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 
 - **eligible（可注册）：** 当前通用执行器能够安全表达和执行的业务接口。
 - **excluded（明确排除）：** 根据策略主动排除的接口，并记录排除原因。
-- **skipped（跳过）：** 因缺少或存在无效元数据而不注册的接口，例如缺少稳定身份或 operationId 冲突。
+- **skipped（跳过）：** 明确未实现或不应执行的 operation，例如 Master 已标注未实现的 `assignUserRoles`、`createNode`。缺失或重复 operationId 不会直接跳过，而是按 method + path 生成稳定 fallback ID 并在诊断中注明。
 - **unsupported（暂不支持）：** 已识别，但当前适配器尚不能正确执行的接口，例如尚未实现的二进制或 multipart 处理路径。
 
-当前 `OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，并对认证生命周期、健康检查、页面/静态资源、字典管理及指定支付回调路径执行基础排除；缺少 `operationId` 或可注册接口间 `operationId` 冲突时标记为 skipped。排除规则按路径段边界匹配，避免把相似前缀的其他业务路由误排除。该规则仍需结合 Master 实际 OpenAPI 文档逐项核验，尤其是个人中心和特殊业务接口。
+当前 `OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，并对认证生命周期、健康检查、页面/静态资源、菜单/字典管理、支付配置 `/api/payment-config` 及指定支付回调路径执行基础排除；明确未实现的 `assignUserRoles`、`createNode` 跳过。缺少或重复 `operationId` 时生成稳定 fallback ID，不会因此丢失业务接口。排除规则按路径段边界匹配，避免把相似前缀的其他业务路由误排除。该规则仍需结合 Master 实际 OpenAPI 文档逐项核验，尤其是个人中心和特殊业务接口。
 
 接口筛选不能演变成第二套业务权限系统。不能仅因为接口是写操作或属于某个业务模块，就将普通业务接口排除。
 
@@ -108,7 +108,7 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 8. 检查工具名唯一性和 JSON Schema 合法性。
 9. 原子发布新的工具快照。
 
-优先使用 `operationId` 作为 operation 的身份标识。缺失或重复的 operationId 必须产生明确诊断，不能依赖接口枚举顺序生成不稳定身份。只有在明确制定确定性兼容策略后，才考虑使用 path + method 作为回退身份。
+优先使用 `operationId` 作为 operation 的身份标识。缺失或重复的 operationId 使用 HTTP method + path 的 FNV 稳定哈希作为回退身份，并在能力诊断中保留原因；不依赖接口枚举顺序。
 
 ## 5. 请求与响应支持范围
 
