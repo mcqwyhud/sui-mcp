@@ -255,15 +255,22 @@ function validateOperationPath(path: string): void {
     throw new Error("OpenAPI operation 路径不是安全的相对业务 API 路径");
   }
   for (const segment of path.split("/")) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(segment);
-    } catch {
-      throw new Error("OpenAPI operation 路径包含无效百分号编码");
+    let decoded = segment;
+    for (let depth = 0; depth < 4; depth += 1) {
+      let next: string;
+      try {
+        next = decodeURIComponent(decoded);
+      } catch {
+        throw new Error("OpenAPI operation 路径包含无效或多层百分号编码");
+      }
+      decoded = next;
+      if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\")) {
+        throw new Error("OpenAPI operation 路径包含路径回退或编码分隔符");
+      }
+      if (!decoded.includes("%")) break;
     }
-    if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\")
-      || /%(?:2e|2f|5c)/i.test(decoded)) {
-      throw new Error("OpenAPI operation 路径包含路径回退或编码分隔符");
+    if (decoded.includes("%")) {
+      throw new Error("OpenAPI operation 路径包含过深的百分号编码");
     }
   }
 }
