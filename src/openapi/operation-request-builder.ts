@@ -62,7 +62,8 @@ export function buildOperationRequest(
 
   const method = scanned.method.toUpperCase() as OpenApiOperationRequest["method"];
   let requestBodyRequired = false;
-  let hasRequestBody = scanned.operation.requestBody !== undefined;
+  const hasRequestBody = scanned.operation.requestBody !== undefined;
+  let normalizedInput: Readonly<Record<string, unknown>> = validatedInput;
 
   if (hasRequestBody) {
     const converted = convertOpenApiRequestBody(scanned.operation.requestBody, document);
@@ -77,6 +78,7 @@ export function buildOperationRequest(
       if (!parsed.success) {
         throw new UnsupportedParameterSerializationError("JSON 请求体未通过 OpenAPI Schema 校验");
       }
+      normalizedInput = Object.freeze({ ...validatedInput, body: parsed.data });
     }
   } else if (Object.hasOwn(validatedInput, "body")) {
     throw new UnsupportedParameterSerializationError("该 operation 未声明 requestBody，不能传入 body");
@@ -86,7 +88,7 @@ export function buildOperationRequest(
     scanned.path,
     method,
     parameters,
-    validatedInput,
+    normalizedInput,
     requestBodyRequired
   );
 
