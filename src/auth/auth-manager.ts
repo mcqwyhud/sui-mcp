@@ -18,7 +18,8 @@ const REFRESH_WINDOW_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
- * 管理每个 Master 独立的 JWT 会话。
+ * 管理每个 Master 独立的管理员 JWT 会话。
+ * Master 登录接口只认证 AdminUser 管理员账号；普通用户登录与 MCP 总控认证无关。
  * Master 当前使用同一个 JWT 作为访问凭证和刷新凭证，不存在独立 Refresh Token。
  */
 export class AuthManager {
