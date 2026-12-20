@@ -39,6 +39,7 @@
 - [x] 添加 Linux 部署脚本，支持 install、update、uninstall 和输出 STDIO 客户端配置。
 - [x] 部署脚本优先复用 Node.js LTS；需要安装时从官方发行源下载并校验 SHA-256。
 - [x] 添加 Master 注册表示例配置。
+- [x] 明确 Master `baseUrl` 包含协议、域名/IP、端口和可选部署路径前缀，并补充多 Master 配置示例及独立凭证引用说明。
 - [x] 明确部署脚本提供 install、update、uninstall 和 STDIO 配置输出。
 - [x] 明确安装/更新保留配置，卸载默认保留配置和凭证。
 - [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
@@ -54,6 +55,8 @@
 ## 当前实现状态
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
+
+Master 注册表配置使用 `baseUrl` 表示完整 Master 基础地址（协议 + 域名/IP + 可选端口 + 可选反向代理路径前缀）；`masters` 数组支持多个实例，每个实例使用唯一 ID、独立 keyring 凭证引用和独立工具命名空间。README 与示例配置已补充域名、IP、自定义端口、子路径及多 Master 的填写方式。
 
 Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口。管理员凭证通过 `SystemCredentialStore` 保存：Windows 使用系统 Credential Manager，Linux 强制使用 Secret Service；`env:` 保留为开发兼容方式。`sui-mcp credentials set <master-id>` 使用隐藏密码输入，先验证管理员登录，成功后写入系统密钥库；缺失/失效凭证分别报告 `credentials_required` / `credentials_invalid`。Token 只保存在进程内存，按 Master 隔离。
 
