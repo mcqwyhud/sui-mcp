@@ -6,7 +6,7 @@
       "name": "示例 Master（请替换）",
       "baseUrl": "https://master.example.invalid",
       "enabled": false,
-      "credentialRef": "env:SUI_MCP_MASTER_PRIMARY_CREDENTIAL",
+      "credentialRef": "keyring:master/primary",
       "openApiPath": "/v3/api-docs"
     }
   ]
