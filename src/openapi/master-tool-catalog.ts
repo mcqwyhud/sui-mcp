@@ -172,7 +172,7 @@ function validateOperationPath(path: string): void {
     } catch {
       throw new Error("OpenAPI operation 路径包含无效百分号编码");
     }
-    if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\\\")
+    if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\")
       || /%(?:2e|2f|5c)/i.test(decoded)) {
       throw new Error("OpenAPI operation 路径包含路径回退或编码分隔符");
     }
