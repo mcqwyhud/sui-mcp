@@ -49,7 +49,7 @@ MCP 启动时会尝试为每个启用的 Master 加载 OpenAPI。凭证缺失或
 
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
-Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、minProperties/maxProperties、基础类型、enum、常见字符串/数字约束（含 OpenAPI 3.0 布尔式 exclusiveMinimum/exclusiveMaximum）、nullable、anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。`oneOf` 不再近似转换为普通 union，而是失败关闭并标记 unsupported；const、not、条件 Schema、uniqueItems 等尚未支持的约束同样失败关闭。尚未全面覆盖 discriminator 和所有 3.0/3.1 差异；无法安全表达的 operation 会跳过并记录诊断。响应非 JSON 媒体类型或 binary Schema 的下载/预览接口不会注册为普通 JSON Tool；multipart 上传同样由 RequestBody 转换器显式拒绝。
+Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、minProperties/maxProperties、基础类型、enum、常见字符串/数字约束（含 OpenAPI 3.0 布尔式 exclusiveMinimum/exclusiveMaximum）、nullable、anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。`oneOf` 不再近似转换为普通 union，而是失败关闭并标记 unsupported；const、not、条件 Schema、uniqueItems 等尚未支持的约束同样失败关闭。尚未全面覆盖 discriminator 和所有 3.0/3.1 差异；无法安全表达的 operation 会跳过并记录诊断。文件上传、下载和预览不属于项目功能范围；multipart、非 JSON 媒体类型或 binary Schema 的 operation 保持 unsupported，不注册为普通 JSON Tool。
 
 ### OperationFilter（接口筛选器）
 
@@ -58,7 +58,7 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 - **eligible（可注册）：** 当前通用执行器能够安全表达和执行的业务接口。
 - **excluded（明确排除）：** 根据策略主动排除的接口，并记录排除原因。
 - **skipped（跳过）：** 明确未实现或不应执行的 operation，例如 Master 已标注未实现的 `assignUserRoles`、`createNode`。缺失或重复 operationId 不会直接跳过，而是按 method + path 生成稳定 fallback ID 并在诊断中注明。
-- **unsupported（暂不支持）：** 已识别，但当前适配器尚不能正确执行的接口，例如尚未实现的二进制或 multipart 处理路径。
+- **unsupported（暂不支持）：** 已识别，但当前通用 JSON 执行器不能安全表达或执行的接口；文件上传、下载和预览接口属于明确不支持且不计划扩展的范围。
 
 当前 `OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，并对认证生命周期、健康检查、页面/静态资源、菜单/字典管理、支付配置 `/api/payment-config` 及指定支付回调路径执行基础排除；明确未实现的 `assignUserRoles`、`createNode` 跳过。缺少或重复 `operationId` 时生成稳定 fallback ID，不会因此丢失业务接口。排除规则按路径段边界匹配，避免把相似前缀的其他业务路由误排除。该规则仍需结合 Master 实际 OpenAPI 文档逐项核验，尤其是个人中心和特殊业务接口。
 
@@ -125,9 +125,9 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 - Bearer JWT 认证
 - JSON 成功响应和错误响应
 
-### 分阶段支持
+### 明确不支持的接口
 
-Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema 需要专用处理逻辑。不能把这些请求交给通用 JSON 执行器，也不能将其伪装成已支持。未实现前必须标记为 unsupported。
+文件上传、下载、预览以及对应的 multipart、binary、非 JSON 响应接口不属于 Sui MCP 的功能范围。扫描时将其标记为 unsupported，不注册为 MCP Tool，也不计划增加专用适配器。通用 JSON 执行器不得尝试处理这些接口。
 
 ## 6. 错误映射
 
@@ -186,6 +186,6 @@ Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema �
 4. 实现通用 JSON 请求执行、响应转换和错误映射。
 5. 将动态生成的 Tools 注册到 MCP 服务。
 6. 实现高影响操作确认和 OpenAPI 文档刷新。
-7. 在 JSON API 链路稳定后，再增加专用 multipart/二进制支持和远程 Streamable HTTP。
+7. 远程 Streamable HTTP 不属于第一阶段；未来确有远程常驻接入需求时，再单独设计认证和网络安全边界。文件上传、下载和预览明确不在项目计划内。
 
 当前代码已支持多个 Master 的独立地址、凭证、OpenAPI 快照和工具命名空间。验证阶段先用单个 Master 完成端到端核验，再验证多 Master 隔离与并发；这属于验证顺序，不代表多 Master 功能尚未实现。
