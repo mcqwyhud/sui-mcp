@@ -65,12 +65,15 @@ MasterHttpClient 已接入动态 Tool 执行链路：仅接受注册表中的 Ma
 
 OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。缺失或重复 operationId 会根据 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明；已明确未实现的 `assignUserRoles`、`createNode` 仍跳过；支付配置 `/api/payment-config` 按既定暂缓范围排除。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移、配置变更、CDK 创建/兑换及资金相关等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、下载和预览不属于项目范围，相关 multipart、非 JSON/binary operation 保持 unsupported，不注册为 MCP Tool，不计划开发专用文件适配器。
 
-## 下一步计划
+## 第一阶段冻结后的验收事项
 
-1. 取得实际部署 Master 的 OpenAPI JSON，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别；当前只完成 Master 源码 Controller 映射的静态对照，不能代替运行时 OpenAPI 结果。
-2. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
-3. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
-4. 远程 Streamable HTTP 暂不纳入第一阶段；只有未来确有远程常驻接入需求时再单独设计。文件上传、下载和预览明确不在项目计划内。
+第一阶段功能范围冻结，不再主动扩展功能。后续仅处理验收中发现的阻断性缺陷，或用户明确提出的新需求。
+
+1. 使用实际部署 Master 的 OpenAPI JSON，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别；静态 Controller 对照不能代替运行时 OpenAPI 结果。
+2. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署；Windows ARM64 在实机验证前不列为正式支持。
+3. 在可联网且 Node.js 24+ 的环境生成并提交 package-lock.json，执行 npm ci、TypeScript check 和 build；当前仓库尚无自动化测试套件或 CI 工作流。
+4. OpenAPI 3.0/3.1 的 discriminator、Parameter content、更多 Schema 边界、完整响应 Schema 校验和持久化文档缓存属于后续能力，不阻碍本阶段静态代码冻结，但不应宣称已支持。
+5. 远程 Streamable HTTP 暂不纳入第一阶段；只有未来确有远程常驻接入需求时再单独设计。文件上传、下载和预览明确不在项目计划内。
 
 ## 本轮静态审查修正（2026-12-21）
 
@@ -88,3 +91,17 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 
 - 已通过 GitHub 集成检查仓库文件并回读核对文档修改。
 - 尚未运行 npm install、构建、测试、打包、部署或服务启动命令；没有声称这些操作通过。
+
+
+## 第一阶段收尾静态审查（2026-12-21）
+
+- [x] 对照 GitHub main 分支完整文件树，审查 README、架构/安全/开发文档、依赖配置、Master 配置校验、认证与凭证、HTTP 客户端、OpenAPI Loader/Scanner/Schema/参数序列化/请求构建、动态 Tool Catalog、入口及 Windows/Linux 部署脚本。
+- [x] 修复 Linux/Windows 安装器事务边界：旧版本备份保留到程序目录切换、启动器写入和配置初始化全部成功后才清理；失败时尝试恢复旧版本。
+- [x] 启动器采用临时文件写入后替换，避免直接覆盖导致半写入文件。
+- [x] 加强 Master API 与 OpenAPI operation 路径检查，递归检查多层百分号编码，拒绝深层编码的路径回退或分隔符。
+- [x] Schema 转换遇到带约束兄弟字段的 $ref 不再静默忽略；enum 与其他约束组合按类型进行交叉校验，无法安全处理的组合明确标记 unsupported。
+- [x] 修复 README 中 Windows PowerShell 部署命令的路径示例。
+- [x] 本轮只修改 sui-mcp；没有修改 Master API、DTO、权限逻辑或响应结构，因此不需要 Vue 页面/API/Store 同步调整。
+- [ ] 尚无 package-lock.json、自动化测试套件或 CI 工作流；当前环境不能访问 GitHub/npm，不能执行依赖安装、TypeScript check 或 build。
+- [ ] Linux/Windows 安装升级回滚、密钥库、隐藏输入、MCP 客户端联调及真实 Master OpenAPI 覆盖均未实测。
+- [x] 第一阶段功能冻结；后续只处理验收阻断项或用户明确提出的新任务。
