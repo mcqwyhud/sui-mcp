@@ -42,6 +42,8 @@
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
 
+Master 注册表配置模型、JSON 加载校验、启用实例索引和 CredentialProvider 接口已建立，但尚未接入 STDIO 启动流程。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service、Master 登录、JWT 刷新与内存 Token 缓存尚未实现。
+
 业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
 
 ## 下一步计划
