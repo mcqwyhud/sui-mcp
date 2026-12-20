@@ -23,6 +23,8 @@
 - [x] 增加带 schemaVersion 的 Master 注册表配置结构和严格校验。
 - [x] 增加 MasterRegistry，只向调用方提供已启用的 Master。
 - [x] 增加 CredentialProvider 抽象和环境变量引用实现；系统密钥库 Provider 尚未实现。
+- [x] 根据 Master 真实登录/刷新接口实现 AuthManager，按 Master 隔离 JWT 会话并合并并发认证请求。
+- [x] 按 Master JWT `iat`/`exp` 安排刷新；刷新失败重新登录，401 恢复与 403 不重试规则已实现接口边界。
 - [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
 - [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
 
@@ -42,19 +44,18 @@
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
 
-Master 注册表配置模型、JSON 加载校验、启用实例索引和 CredentialProvider 接口已建立，但尚未接入 STDIO 启动流程。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service、Master 登录、JWT 刷新与内存 Token 缓存尚未实现。
+Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 已按 Master 隔离内存 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。
 
 业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
 
 ## 下一步计划
 
 1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
-2. 对接 Master 登录接口契约，实现 AuthManager 与按 Master 隔离的内存 Token 缓存。
-3. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
-4. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
-5. 实现通用 JSON HTTP Executor、响应转换和错误映射。
-6. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
-7. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
+2. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
+3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
+4. 实现通用 JSON HTTP Executor，并接入 AuthManager 的 Bearer Token、401 单次恢复和 403 原样拒绝。
+5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
+6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
 
 ## 验证记录
 
