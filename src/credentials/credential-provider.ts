@@ -18,7 +18,7 @@ export interface CredentialProvider {
 export class EnvironmentCredentialProvider implements CredentialProvider {
   async get(reference: string): Promise<MasterCredential | undefined> {
     if (!reference.startsWith("env:")) {
-      throw new Error(\`当前凭证提供器不支持此引用类型：${reference.split(":")[0] ?? "unknown"}\`);
+      throw new Error(`当前凭证提供器不支持此引用类型：${reference.split(":")[0] ?? "unknown"}`);
     }
 
     const variableName = reference.slice(4);
@@ -35,7 +35,7 @@ export class EnvironmentCredentialProvider implements CredentialProvider {
     try {
       value = JSON.parse(raw);
     } catch {
-      throw new Error(\`凭证环境变量 ${variableName} 必须包含 JSON 对象\`);
+      throw new Error(`凭证环境变量 ${variableName} 必须包含 JSON 对象`);
     }
 
     if (
@@ -48,7 +48,7 @@ export class EnvironmentCredentialProvider implements CredentialProvider {
       || value.username.length === 0
       || value.password.length === 0
     ) {
-      throw new Error(\`凭证环境变量 ${variableName} 的结构无效\`);
+      throw new Error(`凭证环境变量 ${variableName} 的结构无效`);
     }
 
     return Object.freeze({
