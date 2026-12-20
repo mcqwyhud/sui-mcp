@@ -26,6 +26,7 @@
 - [x] 根据 Master 真实管理员登录/刷新接口实现 AuthManager，使用 AI 专用管理员账号，按 Master 隔离管理员 JWT 会话并合并并发认证请求。
 - [x] 确认 Master 默认 JWT 有效期为 5 分钟；刷新窗口为过期前 30 分钟，两者不是同一个时间设置。
 - [x] 按 Master JWT `iat`/`exp` 安排刷新；刷新失败重新登录，401 恢复与 403 不重试规则已实现接口边界。
+- [x] 增加 MasterHttpClient：固定注册表目标、Bearer 管理员 JWT、401 认证恢复后最多重放一次、403 不触发认证恢复。
 - [x] Master 配置不保存账号密码或 Token；每个 Master 独立引用凭证。
 - [x] 增加配置路径跨平台解析和非 Windows 配置文件权限检查。
 
@@ -47,14 +48,16 @@
 
 Master 注册表配置模型、JSON 加载校验、启用实例索引、CredentialProvider 接口和 AuthManager 已建立。AuthManager 使用管理员账号认证，已按 Master 隔离内存管理员 JWT，会合并并发登录/刷新请求，并按 Master 当前 JWT 契约刷新（默认 5 分钟有效期下约每 4 分钟刷新一次）；尚未接入 STDIO 启动流程，也尚未由业务 HTTP Executor 调用。当前只有环境变量凭证 Provider；Windows Credential Manager、Linux Secret Service 尚未实现。
 
-业务 OpenAPI 加载、接口筛选、Schema 转换、HTTP 执行和动态 Tool 注册尚未实现。
+MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
+
+业务 OpenAPI 加载、接口筛选、Schema 转换和动态 Tool 注册尚未实现。文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
 1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
 2. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
 3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
-4. 实现通用 JSON HTTP Executor，并接入 AuthManager 的 Bearer Token、401 单次恢复和 403 原样拒绝。
+4. 将 MasterHttpClient 接入 Tool 执行链路，补充参数映射、响应转换和错误映射。
 5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
 6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
 
