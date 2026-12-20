@@ -158,7 +158,7 @@ export class MasterToolCatalog {
           if (operation.status !== "eligible") {
             diagnostics.push({
               identity: operation.identity,
-              status: operation.status === "excluded" ? "excluded" : "skipped",
+              status: operation.status === "excluded" ? "excluded" : operation.status === "unsupported" ? "unsupported" : "skipped",
               ...(operation.reason ? { reason: operation.reason } : {})
             });
             continue;
