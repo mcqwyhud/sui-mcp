@@ -82,6 +82,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 静态检查 Windows 部署脚本时修复 Node ZIP 解压目录名截断问题，并优先依据操作系统架构识别 ARM64，避免仿真进程架构误判。
 - [ ] 真实 Master OpenAPI 运行时覆盖、TypeScript 构建/测试及 Windows/Linux 实机验证仍未执行。
 - [x] 静态审查发现部署升级原先先删除旧程序目录再替换；Linux/Windows 脚本现先保留旧版本备份，替换失败时尝试恢复旧版本。此回滚路径尚未在实机执行验证。
+- [x] 扩展高风险字段扫描：除检查参数名称外，也递归检查对象型 Path/Query/Header 参数 Schema，避免嵌套 password/token/secret 等字段漏掉确认要求。
 
 ## 验证记录
 
