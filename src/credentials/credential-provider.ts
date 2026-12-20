@@ -15,6 +15,12 @@ export interface CredentialProvider {
   get(reference: string): Promise<MasterCredential | undefined>;
 }
 
+/** 可写入操作系统密钥库的凭证存储接口；普通环境变量 Provider 不实现此接口。 */
+export interface CredentialStore extends CredentialProvider {
+  set(reference: string, credential: MasterCredential): Promise<void>;
+  delete(reference: string): Promise<void>;
+}
+
 export class EnvironmentCredentialProvider implements CredentialProvider {
   async get(reference: string): Promise<MasterCredential | undefined> {
     if (!reference.startsWith("env:")) {
