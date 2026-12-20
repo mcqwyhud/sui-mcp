@@ -77,12 +77,41 @@ Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满�
 
 STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户端能够启动该进程的主机上。把程序安装到远程 VPS 并不会自动提供远程 MCP 连接；远程连接将在未来 Streamable HTTP 阶段实现。
 
+## Master 连接配置
+
+部署后编辑用户配置目录中的 `masters.json`。每个 `masters` 数组元素代表一个独立的 Sui Master：
+
+| 字段 | 含义 |
+| --- | --- |
+| `id` | 本地唯一标识，只能使用小写字母、数字和连字符；用于工具命名空间及凭证隔离 |
+| `name` | 管理界面/诊断中显示的 Master 名称 |
+| `baseUrl` | 完整 Master 基础地址，包含协议、域名或 IP、端口（如非默认端口）以及可选部署路径前缀 |
+| `enabled` | 是否启用该 Master |
+| `credentialRef` | 该 Master 独立的系统密钥库凭证引用，必须与 ID 对应 |
+| `openApiPath` | OpenAPI JSON 地址路径，通常为 `/v3/api-docs` |
+
+例如：
+
+- 域名和自定义端口：`https://master.example.com:8443`
+- IP 和自定义端口：`https://192.0.2.10:9443`
+- Master 部署在反向代理子路径下：`https://master.example.com:8443/sui`
+- 本机回环调试：`http://127.0.0.1:8080`（远程 Master 不允许使用 HTTP）
+
+`baseUrl` 不要填写登录 API、OpenAPI API 或某个具体业务 API 的完整地址；只填写 Master 的基础地址。若 Master 通过反向代理部署在子路径下，子路径放在 `baseUrl` 末尾，例如 `https://master.example.com:8443/sui`。MCP 会在这个基础地址下请求 `/api/auth/login`、`/api/auth/refresh-token`、`/v3/api-docs` 及业务 API。HTTPS 证书必须对配置的域名/IP 有效。
+
+每个 Master 的 `id` 必须唯一，凭证引用必须独立，例如：
+
+- `primary` → `keyring:master/primary`
+- `secondary` → `keyring:master/secondary`
+
+新增 Master 时复制一个配置对象，修改 ID、名称、地址和凭证引用即可；不要让两个 Master 共用同一个 keyring 凭证。将需要连接的实例设置为 `enabled: true`，不使用的示例项可以删除或保持禁用。配置文件不保存密码或 JWT。
+
 ## 首次配置管理员凭证
 
-1. 编辑部署后用户配置目录中的 `masters.json`（初始内容来自 `config/masters.example.json`），设置 Master 地址、`enabled: true` 和独立凭证引用，例如 `keyring:master/primary`。
-2. 安装后在本机终端执行 `sui-mcp credentials set primary`。
+1. 编辑部署后用户配置目录中的 `masters.json`，为每个 Master 设置真实地址、`enabled: true` 和独立凭证引用，例如 `keyring:master/primary`。
+2. 在本机终端执行 `sui-mcp credentials set <master-id>`，例如 `sui-mcp credentials set primary`。
 3. 输入 AI 专用管理员用户名和密码；密码不会回显，也不会通过 MCP 对话传递。
-4. MCP 先向 Master 验证管理员登录，只有验证成功才写入操作系统密钥库。
+4. MCP 先向对应 Master 验证管理员登录，只有验证成功才写入操作系统密钥库。
 5. AI 客户端启动 MCP 后调用 `sui_master_status` 查看状态；录入凭证后调用 `sui_refresh_tools`，即可动态加载该 Master 的业务工具，无需重启 MCP。调用 `sui_master_capabilities` 可查看每个 OpenAPI operation 的注册、排除、跳过和不支持原因。
 
 如果没有凭证，MCP 仍会提供状态和刷新工具，并提示本机录入命令。若 `sui-mcp` 未加入 PATH，请使用部署脚本输出的 launcher 完整路径执行同一命令。不要把管理员密码直接发送到 AI 聊天中。Linux 需要当前用户会话可访问 Secret Service（例如 GNOME Keyring 或 KWallet）。
