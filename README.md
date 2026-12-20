@@ -1,50 +1,55 @@
 # Sui MCP
 
-Sui MCP is a lightweight Model Context Protocol (MCP) server that exposes the business capabilities of one or more Sui Master instances to AI clients.
+Sui MCP 是一个轻量级的模型上下文协议（Model Context Protocol，MCP）服务，用于将一个或多个 Sui Master 实例的业务能力提供给支持 MCP 的 AI 客户端。
 
-It adapts the existing Master HTTP APIs described by OpenAPI into MCP tools. Business rules, data access, and authorization remain in Sui Master; this project provides protocol adaptation, connection management, and AI-facing tool metadata.
+本项目通过读取 Master 的 OpenAPI 文档，将现有 HTTP API 自动适配为 MCP Tools。业务规则、数据访问和权限判断仍由 Sui Master 负责；本项目只承担协议适配、连接管理和面向 AI 的工具描述生成。
 
-## Goals
+## 项目目标
 
-- Connect AI clients to Sui Master through the standard MCP protocol.
-- Discover supported business APIs from each configured Master's OpenAPI document.
-- Generate stable, descriptive MCP tools from OpenAPI operations and schemas.
-- Authenticate to Master using a dedicated AI administrator account and its JWT.
-- Let Master remain the sole authority for permissions and data access.
-- Support multiple configured Master instances without allowing arbitrary target URLs.
-- Make unsupported operations and adaptation limitations visible rather than silently omitting them.
+- 通过标准 MCP 协议，将 AI 客户端连接到 Sui Master。
+- 从已配置 Master 的 OpenAPI 文档中自动发现可用业务 API。
+- 根据 OpenAPI operation 和 Schema 生成稳定、语义清晰的 MCP Tools。
+- 使用专用 AI 管理员账号及其 JWT 访问 Master。
+- 由 Master 继续作为权限和数据访问范围的唯一裁决方。
+- 支持配置多个 Master，同时禁止调用方指定任意目标 URL。
+- 明确报告未支持、已排除和跳过的接口及其原因，不静默隐藏能力缺口。
 
-## Non-goals
+## 非项目目标
 
-- Reimplementing Sui Master business logic or maintaining a second permission system.
-- Building a general-purpose AI agent, model runtime, or chat interface.
-- Exposing login, logout, token-refresh, health, page-routing, static-resource, or internal operational endpoints as ordinary business tools.
-- Allowing callers to choose arbitrary Master URLs at tool invocation time.
-- Automatically executing destructive or otherwise high-impact actions without an appropriate confirmation policy.
+- 不重新实现 Sui Master 的业务逻辑，也不维护第二套权限系统。
+- 不开发通用 AI Agent、大模型运行时或聊天界面。
+- 不把登录、登出、Token 刷新、健康检查、页面路由、静态资源或内部运维接口注册为普通业务工具。
+- 不允许调用方在执行 MCP Tool 时任意指定 Master URL。
+- 不允许高影响操作在缺少适当确认的情况下被自动执行。
 
-## Architecture
+## 整体架构
 
-`AI Client → MCP Server → Master Client → Sui Master HTTP API`
+`AI 客户端 → MCP 服务 → Master 客户端 → Sui Master HTTP API`
 
-The MCP server loads each configured Master's OpenAPI document, filters eligible operations, resolves input schemas, creates tool definitions, executes requests against the fixed Master base URL, and maps HTTP responses and errors to MCP results.
+MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件的接口，解析输入 Schema，生成 MCP 工具定义；执行时将请求发送到固定的 Master 地址，并把 HTTP 响应和错误转换为 MCP 结果。
 
-See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Development](docs/DEVELOPMENT.md), and [Progress](docs/PROGRESS.md).
+详细设计请参阅：
 
-## Technology baseline
+- [整体架构](docs/ARCHITECTURE.md)
+- [安全设计](docs/SECURITY.md)
+- [开发规范](docs/DEVELOPMENT.md)
+- [开发进度](docs/PROGRESS.md)
 
-- Java 21, matching the Java baseline used by Sui Master.
-- Maven for dependency and project management.
-- Official MCP Java SDK, pinned to the reviewed release version in the project POM.
-- No Spring Boot or Spring AI dependency in the initial server: the service is a focused protocol adapter, not another Master application.
-- Start with STDIO transport for the first functional milestone; add Streamable HTTP as a separate deployment mode after authentication, Origin/Host validation, and session-binding controls are designed. Keep tool handlers independent from transport so this does not affect Master API execution.
+## 当前状态
 
-## Current status
+仓库正在初始化阶段。第一阶段先完成架构文档和安全基础，再实现最小可用的 JSON API 自动适配链路。文件传输和少见的 Schema 结构将在后续阶段单独实现；尚未实现前必须明确标记为不支持。
 
-The repository is being initialized. The first milestone is the documented architecture and a minimal, safe JSON-API adaptation path. File transfer and uncommon schema constructs will be handled in later phases and must be reported as unsupported until implemented.
+## 技术基线
 
-## Development constraints
+- Java 21，与 Sui Master 当前使用的 Java 版本保持一致。
+- Maven，用于依赖管理和项目构建。
+- 官方 MCP Java SDK，使用经过核对并固定版本的依赖。
+- 第一版不引入 Spring Boot 或 Spring AI：本项目是专注于协议适配的独立服务，不是另一个 Master 应用。
+- 第一阶段先使用 STDIO 传输；完成远程访问所需的认证、Origin/Host 校验和会话绑定设计后，再增加 Streamable HTTP 传输。
 
-- Work directly on `main` while the repository is new and has no parallel development needs.
-- Do not run build, test, package, or deployment commands unless explicitly authorized.
-- Keep changes small and reviewable.
-- Do not commit credentials, JWTs, real Master URLs containing secrets, or production configuration.
+## 开发约束
+
+- 仓库初始化阶段直接在 `main` 分支开发；出现并行开发、发布稳定或需要隔离评审时，再创建其他分支。
+- 未经明确授权，不运行构建、测试、打包或部署命令。
+- 每次修改尽量保持范围小、便于审查。
+- 不提交凭证、JWT、包含秘密的真实 Master 地址或生产环境配置。
