@@ -1,6 +1,6 @@
 import type { MasterConfig } from "../config/master-config.js";
 import type { CredentialProvider, MasterPasswordCredential } from "../credentials/credential-provider.js";
-import { MasterRegistry } from "../registry/master-registry.js";
+import type { MasterRegistry } from "../registry/master-registry.js";
 
 type TokenSession = Readonly<{
   accessToken: string;
@@ -199,7 +199,7 @@ export class AuthManager {
 
   #readJwtTimes(token: string): { issuedAt: number; expiresAt: number } {
     const parts = token.split(".");
-    if (parts.length !== 3) throw new Error("Master 返回的 JWT 格式无效");
+    if (parts.length !== 3 || !parts[1]) throw new Error("Master 返回的 JWT 格式无效");
 
     let payload: unknown;
     try {
