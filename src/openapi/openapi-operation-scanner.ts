@@ -46,6 +46,9 @@ function optionalString(value: unknown): string | undefined {
 
 function getExclusionReason(path: string): string | undefined {
   if (EXCLUDED_EXACT_PATHS.has(path)) return "认证回调、健康检查或暂不接入的支付回调接口";
+  if (path === "/api/admin-user/profile" || path.startsWith("/api/admin-user/profile/")) {
+    return "管理员个人中心接口，不作为 AI 业务工具";
+  }
   if (!path.startsWith("/api/")) return "非业务 API 路径";
   if (EXCLUDED_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix + "/"))) {
     return "认证生命周期、页面/字典管理或内部运维接口";
