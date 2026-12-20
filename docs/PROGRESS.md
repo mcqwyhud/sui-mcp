@@ -63,14 +63,14 @@ Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口�
 
 MasterHttpClient 已接入动态 Tool 执行链路：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，保护认证及传输请求头，并保留 OpenAPI JSON 媒体类型。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。尚未做构建或运行验证。
 
-OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。缺失或重复 operationId 会根据 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明；已明确未实现的 `assignUserRoles`、`createNode` 仍跳过；支付配置 `/api/payment-config` 按既定暂缓范围排除。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移、配置变更、CDK 创建/兑换及资金相关等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；multipart 上传、非 JSON/binary 下载和预览会被标记 unsupported，不会误注册为 JSON Tool；后续仍需专用文件适配器。
+OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。缺失或重复 operationId 会根据 HTTP 方法和路径生成稳定 fallback ID，并在能力报告中注明；已明确未实现的 `assignUserRoles`、`createNode` 仍跳过；支付配置 `/api/payment-config` 按既定暂缓范围排除。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移、配置变更、CDK 创建/兑换及资金相关等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、下载和预览不属于项目范围，相关 multipart、非 JSON/binary operation 保持 unsupported，不注册为 MCP Tool，不计划开发专用文件适配器。
 
 ## 下一步计划
 
 1. 取得实际部署 Master 的 OpenAPI JSON，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别；当前只完成 Master 源码 Controller 映射的静态对照，不能代替运行时 OpenAPI 结果。
 2. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
 3. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
-4. JSON API 闭环稳定后，再增加 multipart/文件上传、二进制下载/预览和远程 Streamable HTTP。
+4. 远程 Streamable HTTP 暂不纳入第一阶段；只有未来确有远程常驻接入需求时再单独设计。文件上传、下载和预览明确不在项目计划内。
 
 ## 本轮静态审查修正（2026-12-21）
 
