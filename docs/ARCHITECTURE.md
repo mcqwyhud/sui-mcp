@@ -31,9 +31,9 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 ### CredentialProvider / AuthManager（凭证提供器与认证管理器）
 
-CredentialProvider 按凭证引用读取指定 Master 的账号凭证；AuthManager 使用该凭证登录 Master，并按 Master ID 隔离维护 JWT 会话和并发认证请求。
+CredentialProvider 按凭证引用读取指定 Master 的 AI 专用管理员账号凭证；AuthManager 使用该凭证登录 Master，并按 Master ID 隔离维护管理员 JWT 会话和并发认证请求。Master 的 `/api/auth/login` 实际只查询和验证 `AdminUser`，不认证普通用户；普通用户登录与 MCP 总控认证无关。
 
-Master 当前认证契约是 `POST /api/auth/login` 使用 `username`/`password`，成功响应的 `data.token` 为 JWT；没有独立 Refresh Token。`POST /api/auth/refresh-token` 使用当前 JWT 的 Bearer Header 刷新，并且只允许在 Token 尚未过期且进入过期前 30 分钟窗口时刷新。AuthManager 根据 JWT 的 `iat`/`exp` 安排刷新：刷新提前量不超过 30 分钟，短有效期 Token 按生命周期的 20% 提前刷新，避免每次请求都刷新。刷新失败时重新登录；业务 API 返回 401 后由调用方触发一次认证恢复并最多重放原请求一次，403 不触发刷新或重试。
+Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`password`，成功响应的 `data.token` 为管理员 JWT；没有独立 Refresh Token。Master `MasterConfig.jwtExpiration` 默认值为 300000 毫秒（5 分钟）；`JwtUtil.canRefreshToken` 的默认刷新窗口是过期前 30 分钟。由于默认 JWT 生命周期只有 5 分钟，因此 Token 签发后即处于可刷新窗口，客户端应按 `iat`/`exp` 安排刷新，而不是等待进入 30 分钟窗口。当前 AuthManager 在默认 5 分钟有效期下，约在签发后 4 分钟刷新，为过期留出约 1 分钟余量；若部署配置修改 JWT 有效期，则按 Token 实际 `iat`/`exp` 计算。刷新失败时重新登录；业务 API 返回 401 后由调用方触发一次认证恢复并最多重放原请求一次，403 不触发刷新或重试。
 
 当前先定义凭证接口并提供环境变量引用实现，供开发和初始集成使用。正式桌面部署目标是 Windows Credential Manager 与 Linux Secret Service；系统密钥库实现以可插拔 Provider 接入。Token 仅驻留进程内存，STDIO 进程退出后清除。任何 Provider 都不得在日志、工具描述、异常信息或能力报告中输出凭证。
 
