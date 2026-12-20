@@ -59,7 +59,9 @@ function serializePath(parameter: OpenApiParameter, value: unknown): string {
     if (Array.isArray(value)) return "." + value.map(encode).join(explode ? "." : ",");
     if (isRecord(value)) {
       return "." + flattenObject(value).map(([key, item]) =>
-        encode(key) + "=" + encode(item)
+        explode
+          ? encode(key) + "=" + encode(item)
+          : encode(key) + "," + encode(item)
       ).join(explode ? "." : ",");
     }
     return "." + encode(value);
@@ -131,7 +133,9 @@ function serializeHeader(parameter: OpenApiParameter, value: unknown): string {
   }
   if (Array.isArray(value)) return value.map(scalar).join(",");
   if (isRecord(value)) {
-    return flattenObject(value).flatMap(([key, item]) => [key, scalar(item)]).join(",");
+    return flattenObject(value).flatMap(([key, item]) =>
+      parameter.explode === true ? [key + "=" + scalar(item)] : [key, scalar(item)]
+    ).join(",");
   }
   return scalar(value);
 }
