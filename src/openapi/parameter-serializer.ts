@@ -100,20 +100,20 @@ function queryPairs(parameter: OpenApiParameter, value: unknown): Array<[string,
     if (!isRecord(value) || !explode) {
       throw new UnsupportedParameterSerializationError("deepObject 仅支持 explode=true 的对象参数");
     }
-    return flattenObject(value).map(([key, item]) => [name + "[" + key + "]", scalar(item)]);
+    return flattenObject(value).map(([key, item]) => pair(name + "[" + key + "]", scalar(item)));
   }
 
   if (style === "form") {
     if (Array.isArray(value)) {
       return explode
         ? value.map((item) => pair(name, scalar(item)))
-        : [[name, value.map(scalar).join(",")]];
+        : [pair(name, value.map(scalar).join(","))];
     }
     if (isRecord(value)) {
       const entries = flattenObject(value);
       return explode
         ? entries.map(([key, item]) => pair(key, scalar(item)))
-        : [[name, entries.flatMap(([key, item]) => [key, scalar(item)]).join(",")]];
+        : [pair(name, entries.flatMap(([key, item]) => [key, scalar(item)]).join(","))];
     }
     return [pair(name, scalar(value))];
   }
