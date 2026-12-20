@@ -1,0 +1,325 @@
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/server";
+import type { MasterRegistry } from "../registry/master-registry.js";
+import type { MasterHttpClient } from "../http/master-http-client.js";
+import { AuthManager, CredentialsRequiredError } from "../auth/auth-manager.js";
+import { OpenApiDocumentLoader, type OpenApiDocument } from "./openapi-document-loader.js";
+import { OpenApiOperationScanner, type ScannedOperation } from "./openapi-operation-scanner.js";
+import {
+  convertOpenApiParameterObject,
+  convertOpenApiRequestBody,
+  resolveOpenApiParameters
+} from "./schema-converter.js";
+import { buildOperationRequest } from "./operation-request-builder.js";
+import type { MasterHttpMethod } from "../http/master-http-client.js";
+
+type MasterCatalogStatus = {
+  masterId: string;
+  masterName: string;
+  status: "ready" | "credentials_required" | "error";
+  toolCount: number;
+  message?: string;
+};
+
+type PreparedTool = {
+  masterId: string;
+  document: OpenApiDocument;
+  operation: ScannedOperation;
+  inputSchema: z.ZodType;
+  highRisk: boolean;
+  name: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function operationParameters(
+  document: OpenApiDocument,
+  operation: ScannedOperation
+): readonly unknown[] {
+  const pathItem = document.paths[operation.path];
+  if (!isRecord(pathItem)) throw new Error("OpenAPI Path Item 无效");
+  const pathParameters = Array.isArray(pathItem.parameters) ? pathItem.parameters : [];
+  const ownParameters = Array.isArray(operation.operation.parameters)
+    ? operation.operation.parameters
+    : [];
+  const merged = new Map<string, unknown>();
+
+  for (const parameter of [
+    ...resolveOpenApiParameters(pathParameters, document),
+    ...resolveOpenApiParameters(ownParameters, document)
+  ]) {
+    if (!isRecord(parameter) || typeof parameter.name !== "string" || typeof parameter.in !== "string") {
+      throw new Error("OpenAPI Parameter Object 缺少 name/in");
+    }
+    merged.set(parameter.in + ":" + parameter.name, parameter);
+  }
+  return Object.freeze([...merged.values()]);
+}
+
+function toolName(masterId: string, operation: ScannedOperation): string {
+  const operationPart = (operation.operationId ?? operation.method + "_" + operation.path)
+    .replace(/[^A-Za-z0-9_]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48) || "operation";
+  let hash = 2166136261;
+  for (const character of operation.identity) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  const suffix = (hash >>> 0).toString(16).padStart(8, "0");
+  return (masterId + "_" + operationPart + "_" + suffix).slice(0, 96);
+}
+
+function isHighRisk(operation: ScannedOperation): boolean {
+  const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "");
+  return operation.method === "delete"
+    || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential)/i.test(semantic);
+}
+
+function createInputSchema(
+  document: OpenApiDocument,
+  operation: ScannedOperation
+): z.ZodType {
+  const parameters = operationParameters(document, operation);
+  const parameterSchema = convertOpenApiParameterObject(parameters, document);
+  const pathItem = document.paths[operation.path];
+  if (!isRecord(pathItem)) throw new Error("OpenAPI Path Item 无效");
+
+  if (operation.operation.requestBody === undefined) {
+    return parameterSchema;
+  }
+
+  const requestBody = convertOpenApiRequestBody(operation.operation.requestBody, document);
+  return parameterSchema.extend({
+    body: requestBody.required ? requestBody.schema : requestBody.schema.optional()
+  });
+}
+
+function outputText(value: unknown): string {
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(value, null, 2);
+  } catch {
+    serialized = String(value);
+  }
+  return serialized.length > 30_000
+    ? serialized.slice(0, 30_000) + "\n\n[响应内容已截断]"
+    : serialized;
+}
+
+export class MasterToolCatalog {
+  readonly #registry: MasterRegistry;
+  readonly #auth: AuthManager;
+  readonly #http: MasterHttpClient;
+  readonly #loader: OpenApiDocumentLoader;
+  readonly #scanner = new OpenApiOperationScanner();
+  readonly #prepared = new Map<string, PreparedTool[]>();
+  readonly #statuses = new Map<string, MasterCatalogStatus>();
+
+  constructor(registry: MasterRegistry, auth: AuthManager, http: MasterHttpClient) {
+    this.#registry = registry;
+    this.#auth = auth;
+    this.#http = http;
+    this.#loader = new OpenApiDocumentLoader(registry, http);
+  }
+
+  async refresh(): Promise<readonly MasterCatalogStatus[]> {
+    const masters = this.#registry.listEnabled();
+    await Promise.all(masters.map(async (master) => {
+      try {
+        const document = await this.#loader.load(master.id);
+        const scanned = this.#scanner.scan(document);
+        const prepared: PreparedTool[] = [];
+        for (const operation of scanned) {
+          if (operation.status !== "eligible") continue;
+          try {
+            prepared.push({
+              masterId: master.id,
+              document,
+              operation,
+              inputSchema: createInputSchema(document, operation),
+              highRisk: isHighRisk(operation),
+              name: toolName(master.id, operation)
+            });
+          } catch (error) {
+            console.error("[sui-mcp] 跳过不支持的 OpenAPI operation " + operation.identity + "：" +
+              (error instanceof Error ? error.message : "Schema 转换失败"));
+          }
+        }
+        this.#prepared.set(master.id, prepared);
+        this.#statuses.set(master.id, {
+          masterId: master.id,
+          masterName: master.name,
+          status: "ready",
+          toolCount: prepared.length
+        });
+      } catch (error) {
+        this.#prepared.set(master.id, []);
+        if (error instanceof CredentialsRequiredError) {
+          this.#statuses.set(master.id, {
+            masterId: master.id,
+            masterName: master.name,
+            status: "credentials_required",
+            toolCount: 0,
+            message: "请在本机终端执行：sui-mcp credentials set " + master.id
+          });
+        } else {
+          this.#statuses.set(master.id, {
+            masterId: master.id,
+            masterName: master.name,
+            status: "error",
+            toolCount: 0,
+            message: error instanceof Error ? error.message : "OpenAPI 加载失败"
+          });
+        }
+      }
+    }));
+
+    for (const master of masters) {
+      if (!this.#statuses.has(master.id)) {
+        this.#statuses.set(master.id, {
+          masterId: master.id,
+          masterName: master.name,
+          status: "error",
+          toolCount: 0,
+          message: "OpenAPI 文档尚未加载"
+        });
+      }
+    }
+    return this.getStatuses();
+  }
+
+  getStatuses(): readonly MasterCatalogStatus[] {
+    return Object.freeze(this.#registry.listEnabled().map((master) =>
+      this.#statuses.get(master.id) ?? {
+        masterId: master.id,
+        masterName: master.name,
+        status: "error" as const,
+        toolCount: 0,
+        message: "尚未扫描 OpenAPI 文档"
+      }
+    ));
+  }
+
+  register(server: McpServer): void {
+    const registered = new Set<string>();
+    const registerPrepared = () => {
+      for (const tools of this.#prepared.values()) {
+        for (const tool of tools) {
+          if (registered.has(tool.name)) continue;
+          registered.add(tool.name);
+          const summary = tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity;
+          const riskNote = tool.highRisk
+            ? " 高风险操作：执行前必须向用户说明影响并取得明确确认。"
+            : "";
+          server.registerTool(
+            tool.name,
+            {
+              title: summary.slice(0, 120),
+              description: [
+                "Master：" + this.#registry.get(tool.masterId)?.name,
+                tool.operation.method.toUpperCase() + " " + tool.operation.path,
+                tool.operation.description ?? summary,
+                "operationId：" + (tool.operation.operationId ?? "未提供"),
+                riskNote
+              ].filter(Boolean).join("\n"),
+              inputSchema: tool.inputSchema,
+              annotations: {
+                readOnlyHint: tool.operation.method === "get",
+                destructiveHint: tool.highRisk,
+                idempotentHint: ["get", "put", "delete"].includes(tool.operation.method),
+                openWorldHint: true
+              }
+            },
+            async (input) => {
+              try {
+                const request = buildOperationRequest(
+                  tool.document,
+                  tool.operation,
+                  input as Readonly<Record<string, unknown>>
+                );
+                const response = await this.#http.request(tool.masterId, {
+                  method: request.method as MasterHttpMethod,
+                  path: request.path,
+                  query: request.query,
+                  headers: request.headers,
+                  ...(request.body === undefined ? {} : { body: request.body })
+                });
+
+                if (response.status === 401) {
+                  return {
+                    isError: true,
+                    content: [{
+                      type: "text",
+                      text: "Master 管理员认证失败（HTTP 401）。请检查或重新录入管理员凭证：sui-mcp credentials set " + tool.masterId
+                    }]
+                  };
+                }
+                if (response.status === 403) {
+                  return {
+                    isError: true,
+                    content: [{
+                      type: "text",
+                      text: "Master 拒绝该操作（HTTP 403）：当前 AI 专用管理员账号没有所需权限。请在 Master 权限体系中检查该账号授权。"
+                    }]
+                  };
+                }
+                return {
+                  isError: response.status < 200 || response.status >= 300,
+                  content: [{
+                    type: "text",
+                    text: "HTTP " + response.status + "\n" + outputText(response.body)
+                  }]
+                };
+              } catch (error) {
+                const message = error instanceof CredentialsRequiredError
+                  ? "缺少 Master 管理员凭证。请在本机终端执行：sui-mcp credentials set " + tool.masterId
+                  : error instanceof Error ? error.message : "Tool 执行失败";
+                return { isError: true, content: [{ type: "text", text: message }] };
+              }
+            }
+          );
+        }
+      }
+    };
+
+    server.registerTool(
+      "sui_master_status",
+      {
+        title: "查看 Sui Master 连接状态",
+        description: "查看已配置 Master 的 OpenAPI 加载状态、动态工具数量及凭证配置指引；不会显示或读取密码。",
+        inputSchema: z.object({})
+      },
+      async () => ({
+        content: [{
+          type: "text",
+          text: outputText(this.getStatuses())
+        }]
+      })
+    );
+
+    server.registerTool(
+      "sui_refresh_tools",
+      {
+        title: "刷新 Sui Master 工具",
+        description: "重新验证已配置 Master 的连接和管理员凭证，重新读取 OpenAPI 并注册动态业务工具。首次配置凭证后调用此工具，无需重启 MCP。",
+        inputSchema: z.object({})
+      },
+      async () => {
+        const statuses = await this.refresh();
+        registerPrepared();
+        return {
+          content: [{
+            type: "text",
+            text: "Master 工具目录已刷新。\n" + outputText(statuses)
+          }]
+        };
+      }
+    );
+
+    registerPrepared();
+  }
+}
