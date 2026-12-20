@@ -297,6 +297,30 @@ function redactForConfirmation(value: unknown, depth = 0): unknown {
   return result;
 }
 
+function safeHttpErrorText(response: {
+  status: number;
+  headers: Readonly<Record<string, string>>;
+  body: unknown;
+}): string {
+  if (response.status >= 500) {
+    return "Master 或其上游服务发生内部错误（HTTP " + response.status + "）。为避免泄露内部堆栈和基础设施信息，已隐藏服务端错误响应体。";
+  }
+  const details: Record<string, string | number> = {};
+  if (isRecord(response.body)) {
+    if (typeof response.body.code === "string" || typeof response.body.code === "number") {
+      details.code = response.body.code;
+    }
+    if (typeof response.body.message === "string") {
+      details.message = response.body.message.slice(0, 2000);
+    }
+  }
+  const retryAfter = response.headers["retry-after"];
+  if (retryAfter) details.retryAfter = retryAfter;
+  return Object.keys(details).length > 0
+    ? outputText(details)
+    : "Master 请求失败（HTTP " + response.status + "），未返回可安全展示的错误详情。";
+}
+
 function outputText(value: unknown): string {
   let serialized: string;
   try {
@@ -540,8 +564,16 @@ export class MasterToolCatalog {
                     }]
                   };
                 }
+                if (response.status < 200 || response.status >= 300) {
+                  return {
+                    isError: true,
+                    content: [{
+                      type: "text",
+                      text: "HTTP " + response.status + "\n" + safeHttpErrorText(response)
+                    }]
+                  };
+                }
                 return {
-                  isError: response.status < 200 || response.status >= 300,
                   content: [{
                     type: "text",
                     text: "HTTP " + response.status + "\n" + outputText(response.body)
