@@ -41,6 +41,8 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
 
+当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 成功状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths` 对象。Operation 枚举、引用解析、缓存和能力诊断仍待实现。
+
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
 解析 OpenAPI operation，并解析 Schema 引用。分阶段支持常见 JSON Schema/OpenAPI 结构，包括 `$ref`、循环引用检测、对象属性、数组、required 字段、enum、format、nullable，以及常见组合结构（`allOf`、`oneOf`、`anyOf`）。遇到递归引用时必须安全失败，不能无限循环。
