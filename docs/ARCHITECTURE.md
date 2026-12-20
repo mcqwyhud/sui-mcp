@@ -146,23 +146,32 @@ Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema �
 
 ## 9. 运行时与协议基线
 
-- **Java 21：** 与 Sui Master 当前 Java 基线一致，同时使用受支持的 LTS 版本。
-- **Maven：** 使用常规 Maven 工程，便于现有 Java 开发生态维护。
-- **官方 MCP Java SDK：** 使用上游 SDK，不自行实现 MCP wire protocol、工具列表或传输行为。固定经过核对的稳定版本，并在适当时通过 BOM 统一管理 SDK 依赖。
-- **第一版不引入 Spring Boot：** MCP 适配器是一个轻量独立服务。避免继承 Master 的 Web 应用栈，也不为暴露 MCP 而额外引入 Spring AI。只有出现明确运维需求时才考虑引入框架。
-- **初始传输方式：** 第一阶段先使用 STDIO。它基于进程通信，可以避免在服务端入站认证边界尚未实现前暴露网络监听端口。
-- **远程传输方式：** 后续再增加 Streamable HTTP。开放前必须明确客户端入站认证、Origin/Host 校验、TLS/反向代理假设、速率限制和会话与调用主体绑定。SDK 的传输实现本身不等于客户端认证；Session ID 不能被当作凭证。
-- **协议兼容：** 初始目标为当前成熟的会话式 MCP 协议。业务工具处理器和 Master HTTP 执行逻辑必须与传输方式解耦。SDK 也提供更新的无状态协议实现，可在目标客户端需要时增加。
-- **SDK 版本：** 初始化时核对并固定官方 Java SDK 2.2.1，支持 Java 17+；依赖版本应通过明确的升级评审调整，不能使用浮动版本。
+- **TypeScript：** 作为独立协议适配器的主要开发语言，启用严格类型检查；不与 Master 强行统一语言，因为两者通过 HTTP/OpenAPI 协作，不共享 Java Service 或进程内 DTO。
+- **Node.js LTS：** 部署运行时要求 Node.js 24 或更高 LTS 版本。部署脚本优先使用系统中满足要求的 Node.js；缺少合适版本时，从 Node.js 官方发行源安装用户级运行时，并校验 SHA-256。
+- **官方 MCP TypeScript SDK：** 使用 `@modelcontextprotocol/server`，当前固定版本 2.6.0；使用官方 SDK 实现协议与 STDIO 传输，不自行实现 MCP wire protocol。升级 SDK 必须经过依赖评估。
+- **Schema 与构建：** 使用 Zod 4 描述 Tool 输入 Schema，TypeScript 编译为 Node.js 可运行的 JavaScript。依赖版本应固定或通过锁文件锁定，不使用运行时动态下载代码。
+- **保持轻量：** 第一版不引入 Web 框架、数据库、Spring 类框架或 AI Agent 运行时。只有远程 Streamable HTTP 真正进入实施阶段时，才评估必要的 HTTP 适配依赖。
+- **初始传输方式：** 第一阶段使用 STDIO，由 AI 客户端启动 MCP 子进程；不需要将 MCP 作为 24 小时常驻服务。
+- **部署位置：** STDIO 进程必须安装在 AI 客户端能够启动它的同一台主机上。把程序安装到远程 VPS 并不会自动让本地 AI 客户端通过 STDIO 访问它。
+- **远程传输方式：** 后续再增加 Streamable HTTP。开放前必须明确客户端入站认证、Origin/Host 校验、TLS/反向代理假设、速率限制和会话与调用主体绑定。Session ID 不能被当作凭证。
 
-## 10. 初始交付里程碑
+## 10. 部署设计
 
-1. 完成文档和仓库开发规范。
-2. 建立 Java 21 / Maven 工程骨架和 MCP 服务入口。
-3. 实现 Master 注册表和安全凭证配置。
-4. 实现 OpenAPI 加载、解析、筛选和能力报告。
-5. 实现工具生成和通用 JSON HTTP 执行。
-6. 实现错误映射、文档刷新和高风险操作确认。
-7. 在 JSON API 链路稳定后，增加专用文件/二进制支持和更广泛的 Schema 兼容能力。
+- 提供 Linux 一键部署脚本，目标架构为 x86_64 和 ARM64。
+- 脚本支持 `install`、`update`、`uninstall` 和输出 STDIO 客户端配置；默认安装到当前用户目录，不要求以 root 运行。
+- 安装/更新时保留用户配置和凭证；卸载默认只删除程序文件，不删除配置，除非用户显式选择清理配置。
+- Node.js 运行时优先复用满足版本要求的系统安装；否则安装到用户级目录。下载官方发行包时校验 SHA-256，不执行未经校验的远程脚本。
+- 部署脚本不自动创建或启动 systemd 常驻服务。STDIO 进程由 AI 客户端按需启动；未来 Streamable HTTP 常驻部署另行设计。
+- 脚本必须检测架构、操作系统、依赖和目录权限，并提供清晰错误信息；不得覆盖现有配置或在日志中输出密钥。
 
-第一阶段应优先完成单个 Master、STDIO 传输和完整 JSON API 调用闭环，再扩展远程传输及多 Master 运维能力。
+## 11. 初始交付里程碑
+
+1. 完成文档、TypeScript 工程骨架和部署脚本。
+2. 实现 Master 注册表和安全凭证配置。
+3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力诊断。
+4. 实现通用 JSON 请求执行、响应转换和错误映射。
+5. 将动态生成的 Tools 注册到 MCP 服务。
+6. 实现高影响操作确认和 OpenAPI 文档刷新。
+7. 在 JSON API 链路稳定后，再增加专用 multipart/二进制支持和远程 Streamable HTTP。
+
+第一阶段优先完成单个 Master、STDIO 传输和完整 JSON API 调用闭环，再扩展多 Master 运维能力。
