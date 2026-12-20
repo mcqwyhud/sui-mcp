@@ -25,6 +25,7 @@ const EXCLUDED_EXACT_PATHS = new Set([
 ]);
 const EXCLUDED_PREFIXES = [
   "/api/auth",
+  "/api/admin-user/profile",
   "/api/menu",
   "/api/dict",
   "/actuator",
