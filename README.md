@@ -41,11 +41,12 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 
 ## 技术基线
 
-- Java 21，与 Sui Master 当前使用的 Java 版本保持一致。
-- Maven，用于依赖管理和项目构建。
-- 官方 MCP Java SDK，使用经过核对并固定版本的依赖。
-- 第一版不引入 Spring Boot 或 Spring AI：本项目是专注于协议适配的独立服务，不是另一个 Master 应用。
-- 第一阶段先使用 STDIO 传输；完成远程访问所需的认证、Origin/Host 校验和会话绑定设计后，再增加 Streamable HTTP 传输。
+- TypeScript，运行于 Node.js LTS；当前部署基线为 Node.js 24 或更高 LTS 版本。
+- 使用官方 MCP TypeScript SDK v2，服务端依赖固定为 `@modelcontextprotocol/server` 2.6.0。
+- 使用 Zod 4 定义和校验 MCP Tool 输入 Schema，使用 TypeScript 严格类型检查。
+- 第一版不引入 Web 框架、Spring 类框架或数据库；先使用 STDIO 传输，工具处理逻辑与传输层解耦。
+- 后续增加 Streamable HTTP 前，必须先完成客户端认证、Origin/Host 校验、TLS/反向代理约束、速率限制和会话主体绑定设计。
+- Linux 部署目标覆盖 x86_64 和 ARM64；部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
 
 ## 开发约束
 
