@@ -12,6 +12,9 @@
 - [x] Inspect Sui Master Maven configuration and confirm its Java 21 baseline.
 - [x] Review the official MCP Java SDK and select the 2.2.1 release baseline.
 - [x] Choose a standalone Java/Maven adapter without Spring Boot for the initial implementation.
+- [x] Add the Java 21 Maven project descriptor with the official MCP Java SDK 2.2.1 BOM.
+- [x] Add the initial STDIO MCP server entry point.
+- [x] Add ignore rules for build output, IDE files, and local secrets.
 
 ## Runtime decisions
 
@@ -25,7 +28,7 @@
 
 ## Current implementation status
 
-No application source code has been added yet. No build, test, package, deployment, or service-start command has been run.
+The initial Java application entry point now starts an MCP server over STDIO with the tools capability enabled. No Master API tools are registered yet. No build, test, package, deployment, or service-start command has been run.
 
 ## Architecture decisions
 
@@ -41,12 +44,12 @@ No application source code has been added yet. No build, test, package, deployme
 
 ## Next steps
 
-1. Add the minimal Java 21/Maven application skeleton and safe configuration model, without running build commands.
-2. Implement MCP server startup and transport.
-3. Implement a fixed-destination Master registry and secure credential provider.
-4. Implement OpenAPI loading, operation filtering, schema conversion, and capability diagnostics.
-5. Implement generic JSON request execution and response/error mapping.
-6. Add high-impact confirmation and refresh behavior.
+1. Design the safe Master registry and per-Master credential configuration.
+2. Implement OpenAPI loading, operation filtering, schema conversion, and capability diagnostics.
+3. Implement generic JSON request execution and response/error mapping.
+4. Dynamically register generated tools with the MCP server.
+5. Add high-impact confirmation and OpenAPI refresh behavior.
+6. Add remote Streamable HTTP transport with inbound authentication and session binding.
 7. Add dedicated multipart/binary support after the JSON API path is stable.
 
 ## Validation record
