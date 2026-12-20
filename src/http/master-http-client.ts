@@ -91,7 +91,7 @@ export class MasterHttpClient {
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {
-        if (key.length === 0 || key.length > 256 || /[\\u0000-\\u001f]/.test(key)) {
+        if (key.length === 0 || key.length > 256 || /[\u0000-\u001f]/.test(key)) {
           throw new Error("Master API 查询参数名称无效");
         }
         if (value === undefined) continue;
