@@ -37,6 +37,8 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 当前先定义凭证接口并提供环境变量引用实现，供开发和初始集成使用。正式桌面部署目标是 Windows Credential Manager 与 Linux Secret Service；系统密钥库实现以可插拔 Provider 接入。Token 仅驻留进程内存，STDIO 进程退出后清除。任何 Provider 都不得在日志、工具描述、异常信息或能力报告中输出凭证。
 
+首次调用某个 Master 的业务工具时，如果凭证缺失，MCP 应向 AI 客户端返回机器可识别的 `credentials_required` 状态，而不是无限重试登录或误报权限不足。AI 客户端可以在对话中提示用户补录，但密码不能经过模型上下文或普通 Tool 参数。由于 STDIO 的 stdin/stdout 已被 MCP 协议占用，首期使用独立本地命令 `sui-mcp credentials set <master-id>` 完成隐藏输入；该命令先验证管理员登录，成功后再写入 Windows Credential Manager 或 Linux Secret Service。失败不保存新凭证，更新凭证时不提前覆盖旧凭证。
+
 ### OpenApiDocumentLoader（OpenAPI 文档加载器）
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
