@@ -161,10 +161,29 @@ function ensureJsonResponsesSupported(
   }
 }
 
+function validateOperationPath(path: string): void {
+  if (!path.startsWith("/api/") || path.startsWith("//") || /[?#\\\\]/.test(path)) {
+    throw new Error("OpenAPI operation 路径不是安全的相对业务 API 路径");
+  }
+  for (const segment of path.split("/")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      throw new Error("OpenAPI operation 路径包含无效百分号编码");
+    }
+    if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\\\")
+      || /%(?:2e|2f|5c)/i.test(decoded)) {
+      throw new Error("OpenAPI operation 路径包含路径回退或编码分隔符");
+    }
+  }
+}
+
 function createInputSchema(
   document: OpenApiDocument,
   operation: ScannedOperation
 ): z.ZodType {
+  validateOperationPath(operation.path);
   ensureJsonResponsesSupported(document, operation);
   const parameters = operationParameters(document, operation);
   const parameterSchema = convertOpenApiParameterObject(parameters, document);
