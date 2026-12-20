@@ -67,11 +67,11 @@ bash scripts/deploy.sh print-config
 在运行 AI 客户端的 Windows 主机上取得本仓库源码后，使用 PowerShell 执行：
 
 ```powershell
-.\\scripts\\deploy.ps1 -Action install
-.\\scripts\\deploy.ps1 -Action print-config
+.\scripts\deploy.ps1 -Action install
+.\scripts\deploy.ps1 -Action print-config
 ```
 
-更新前先更新本地 Git 工作区，再执行 `.\\scripts\\deploy.ps1 -Action update`。卸载使用 `.\\scripts\\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
+更新前先更新本地 Git 工作区，再执行 `.\scripts\deploy.ps1 -Action update`。卸载使用 `.\scripts\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
 
 Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
