@@ -1,0 +1,210 @@
+import type { MasterConfig } from "../config/master-config.js";
+import type { CredentialProvider, MasterPasswordCredential } from "../credentials/credential-provider.js";
+import { MasterRegistry } from "../registry/master-registry.js";
+
+type TokenSession = Readonly<{
+  accessToken: string;
+  expiresAt: number;
+}>;
+
+type MasterAuthEnvelope = Readonly<{
+  code?: unknown;
+  message?: unknown;
+  data?: unknown;
+}>;
+
+const REFRESH_WINDOW_MS = 30 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * 管理每个 Master 独立的 JWT 会话。
+ * Master 当前使用同一个 JWT 作为访问凭证和刷新凭证，不存在独立 Refresh Token。
+ */
+export class AuthManager {
+  readonly #registry: MasterRegistry;
+  readonly #credentials: CredentialProvider;
+  readonly #fetch: typeof fetch;
+  readonly #sessions = new Map<string, TokenSession>();
+  readonly #inFlight = new Map<string, Promise<string>>();
+
+  constructor(
+    registry: MasterRegistry,
+    credentials: CredentialProvider,
+    fetcher: typeof fetch = fetch
+  ) {
+    this.#registry = registry;
+    this.#credentials = credentials;
+    this.#fetch = fetcher;
+  }
+
+  async getAccessToken(masterId: string): Promise<string> {
+    const master = this.#requireMaster(masterId);
+    return this.#serialize(master.id, async () => {
+      const session = this.#sessions.get(master.id);
+      if (!session) return this.#login(master);
+
+      const remaining = session.expiresAt - Date.now();
+      if (remaining <= 0) {
+        this.#sessions.delete(master.id);
+        return this.#login(master);
+      }
+
+      if (remaining <= REFRESH_WINDOW_MS) {
+        try {
+          return await this.#refresh(master, session.accessToken);
+        } catch {
+          // Master 不接受刷新时重新登录；不向调用方暴露凭证或原始响应体。
+          this.#sessions.delete(master.id);
+          return this.#login(master);
+        }
+      }
+
+      return session.accessToken;
+    });
+  }
+
+  /**
+   * 仅在业务 API 明确返回 HTTP 401 后调用；调用方最多重放原请求一次。
+   * 403 不应调用此方法。
+   */
+  async recoverAfterUnauthorized(masterId: string, rejectedToken: string): Promise<string> {
+    const master = this.#requireMaster(masterId);
+    return this.#serialize(master.id, async () => {
+      const current = this.#sessions.get(master.id);
+      if (current && current.accessToken !== rejectedToken) {
+        return current.accessToken;
+      }
+
+      this.#sessions.delete(master.id);
+      return this.#login(master);
+    });
+  }
+
+  invalidate(masterId: string): void {
+    this.#sessions.delete(masterId);
+  }
+
+  clear(): void {
+    this.#sessions.clear();
+  }
+
+  #requireMaster(masterId: string): MasterConfig {
+    const master = this.#registry.get(masterId);
+    if (!master) throw new Error(`Master 不存在或未启用：${masterId}`);
+    return master;
+  }
+
+  #serialize(masterId: string, operation: () => Promise<string>): Promise<string> {
+    const pending = this.#inFlight.get(masterId);
+    if (pending) return pending;
+
+    const current = operation().finally(() => {
+      if (this.#inFlight.get(masterId) === current) {
+        this.#inFlight.delete(masterId);
+      }
+    });
+    this.#inFlight.set(masterId, current);
+    return current;
+  }
+
+  async #login(master: MasterConfig): Promise<string> {
+    const credential = await this.#getPasswordCredential(master);
+    const envelope = await this.#request(master, "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ username: credential.username, password: credential.password })
+    });
+    const token = this.#readToken(envelope, "登录");
+    this.#saveSession(master.id, token);
+    return token;
+  }
+
+  async #refresh(master: MasterConfig, oldToken: string): Promise<string> {
+    const envelope = await this.#request(master, "/api/auth/refresh-token", {
+      method: "POST",
+      headers: {
+        "Accept": "application/json",
+        "Authorization": `Bearer ${oldToken}`
+      }
+    });
+    const token = this.#readToken(envelope, "刷新 Token");
+    this.#saveSession(master.id, token);
+    return token;
+  }
+
+  async #getPasswordCredential(master: MasterConfig): Promise<MasterPasswordCredential> {
+    const credential = await this.#credentials.get(master.credentialRef);
+    if (!credential || credential.kind !== "password") {
+      throw new Error(`Master「${master.name}」未配置可用的账号密码凭证`);
+    }
+    return credential;
+  }
+
+  async #request(master: MasterConfig, endpoint: string, init: RequestInit): Promise<MasterAuthEnvelope> {
+    const url = `${master.baseUrl}${endpoint}`;
+    const response = await this.#fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+
+    const body = await response.text();
+    if (body.length > 1_048_576) throw new Error("Master 认证响应超过大小限制");
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      throw new Error(`Master 认证接口返回非 JSON 响应（HTTP ${response.status}）`);
+    }
+
+    if (!response.ok) {
+      throw new Error(`Master 认证请求失败（HTTP ${response.status}）`);
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Master 认证响应结构无效");
+    }
+
+    const envelope = parsed as MasterAuthEnvelope;
+    if (envelope.code !== 200) {
+      const message = typeof envelope.message === "string" ? envelope.message : "未知业务错误";
+      throw new Error(`Master 认证失败：${message}`);
+    }
+    return envelope;
+  }
+
+  #readToken(envelope: MasterAuthEnvelope, action: string): string {
+    if (typeof envelope.data !== "object" || envelope.data === null || Array.isArray(envelope.data)) {
+      throw new Error(`Master ${action}响应缺少 data 对象`);
+    }
+    const token = (envelope.data as Record<string, unknown>).token;
+    if (typeof token !== "string" || token.length === 0) {
+      throw new Error(`Master ${action}响应缺少有效 token`);
+    }
+    return token;
+  }
+
+  #saveSession(masterId: string, accessToken: string): void {
+    const expiresAt = this.#readJwtExpiration(accessToken);
+    this.#sessions.set(masterId, Object.freeze({ accessToken, expiresAt }));
+  }
+
+  #readJwtExpiration(token: string): number {
+    const parts = token.split(".");
+    if (parts.length !== 3) throw new Error("Master 返回的 JWT 格式无效");
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    } catch {
+      throw new Error("Master 返回的 JWT Payload 无法解析");
+    }
+
+    if (typeof payload !== "object" || payload === null || !("exp" in payload)
+      || typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
+      throw new Error("Master 返回的 JWT 缺少有效 exp 声明");
+    }
+
+    // exp 仅用于客户端刷新调度；Token 的真实性仍由 Master 服务端验证。
+    return payload.exp * 1000;
+  }
+}
