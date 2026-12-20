@@ -188,4 +188,4 @@ Multipart 上传、二进制下载/预览、流式响应和复杂多态 Schema �
 6. 实现高影响操作确认和 OpenAPI 文档刷新。
 7. 在 JSON API 链路稳定后，再增加专用 multipart/二进制支持和远程 Streamable HTTP。
 
-第一阶段优先完成单个 Master、STDIO 传输和完整 JSON API 调用闭环，再扩展多 Master 运维能力。
+当前代码已支持多个 Master 的独立地址、凭证、OpenAPI 快照和工具命名空间。验证阶段先用单个 Master 完成端到端核验，再验证多 Master 隔离与并发；这属于验证顺序，不代表多 Master 功能尚未实现。
