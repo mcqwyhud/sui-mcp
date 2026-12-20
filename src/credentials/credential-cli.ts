@@ -1,4 +1,4 @@
-import { createInterface } from "node:readline";
+import { createInterface } from "node:readline/promises";
 import { emitKeypressEvents } from "node:readline";
 import { loadMasterRegistryConfig } from "../config/master-config.js";
 import { MasterRegistry } from "../registry/master-registry.js";
