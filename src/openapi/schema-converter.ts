@@ -145,14 +145,32 @@ function convert(
   }
 
   const definition = schema;
+  const unsupportedKeywords = [
+    "const", "not", "if", "then", "else", "dependentSchemas", "dependentRequired",
+    "propertyNames", "patternProperties", "contains", "minContains", "maxContains",
+    "uniqueItems", "unevaluatedProperties", "unevaluatedItems"
+  ];
+  const unsupportedKeyword = unsupportedKeywords.find((key) => Object.hasOwn(definition, key));
+  if (unsupportedKeyword) {
+    throw new UnsupportedOpenApiSchemaError("暂不支持 OpenAPI Schema 关键字：" + unsupportedKeyword);
+  }
+
   if (Array.isArray(definition.enum)) {
+    if (!definition.enum.every((value) =>
+      value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    )) {
+      throw new UnsupportedOpenApiSchemaError("enum 当前仅支持字符串、数字、布尔值或 null");
+    }
     return applyNullable(literalUnion(definition.enum), definition);
   }
 
-  if (Array.isArray(definition.oneOf) || Array.isArray(definition.anyOf)) {
-    const alternatives = (definition.oneOf ?? definition.anyOf) as unknown[];
+  if (Array.isArray(definition.oneOf)) {
+    throw new UnsupportedOpenApiSchemaError("oneOf 要求恰好匹配一个分支，当前版本不将其近似为 anyOf");
+  }
+  if (Array.isArray(definition.anyOf)) {
+    const alternatives = definition.anyOf as unknown[];
     if (alternatives.length < 2) {
-      throw new UnsupportedOpenApiSchemaError("oneOf/anyOf 至少需要两个分支");
+      throw new UnsupportedOpenApiSchemaError("anyOf 至少需要两个分支");
     }
     const variants = alternatives.map((item) =>
       convert(item, document, referenceStack, depth + 1)
@@ -195,6 +213,15 @@ function convert(
     for (const [name, propertySchema] of Object.entries(properties)) {
       const property = convert(propertySchema, document, referenceStack, depth + 1);
       shape[name] = required.has(name) ? property : property.optional();
+    }
+    for (const name of required) {
+      if (!Object.hasOwn(shape, name)) {
+        shape[name] = definition.additionalProperties === false
+          ? z.never()
+          : isObject(definition.additionalProperties)
+            ? convert(definition.additionalProperties, document, referenceStack, depth + 1)
+            : z.unknown();
+      }
     }
 
     let objectSchema: z.ZodType = z.object(shape);
