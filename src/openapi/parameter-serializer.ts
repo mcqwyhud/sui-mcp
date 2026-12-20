@@ -124,7 +124,7 @@ function queryPairs(parameter: OpenApiParameter, value: unknown): Array<[string,
 
 function serializeHeader(parameter: OpenApiParameter, value: unknown): string {
   const name = String(parameter.name);
-  if (/^(authorization|cookie|host)$/i.test(name)) {
+  if (/^(authorization|cookie|host|content-type|accept)$/i.test(name)) {
     throw new UnsupportedParameterSerializationError("禁止覆盖安全请求头：" + name);
   }
   const style = typeof parameter.style === "string" ? parameter.style : "simple";
