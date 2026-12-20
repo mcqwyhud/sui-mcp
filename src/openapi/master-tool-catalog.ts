@@ -606,7 +606,7 @@ export class MasterToolCatalog {
       "sui_master_status",
       {
         title: "查看 Sui Master 连接状态",
-        description: "查看已配置 Master 的 OpenAPI 加载状态、动态工具数量及凭证配置指引；不会显示或读取密码。",
+        description: "查看已配置 Master 的 OpenAPI 加载状态、动态工具数量及凭证配置指引；结果不会显示密码或凭证内容。",
         inputSchema: z.object({})
       },
       async () => ({
@@ -636,7 +636,7 @@ export class MasterToolCatalog {
       "sui_refresh_tools",
       {
         title: "刷新 Sui Master 工具",
-        description: "重新验证已配置 Master 的连接和管理员凭证，重新读取 OpenAPI 并注册动态业务工具。首次配置凭证后调用此工具，无需重启 MCP。",
+        description: "检查已配置 Master 的连接和当前管理员会话，重新读取 OpenAPI 并注册动态业务工具。首次配置凭证后调用此工具，无需重启 MCP。",
         inputSchema: z.object({})
       },
       async () => {
