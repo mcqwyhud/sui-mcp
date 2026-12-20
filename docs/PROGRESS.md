@@ -42,6 +42,9 @@
 - [x] 明确安装/更新保留配置，卸载默认保留配置和凭证。
 - [x] 明确未经用户授权，不运行构建、测试、打包、部署或服务启动命令。
 
+- [x] 新增 OpenAPI Schema → Zod 转换器基础版：支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、必填字段、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf；参数对象支持 path/query/header 分组，并禁止 Tool 控制 Authorization/Cookie/Host。
+- [ ] Schema 转换器仍需处理 OpenAPI 3.0/3.1 差异、参数级 `$ref`、requestBody 媒体类型、discriminator、对象属性数量约束和更多边界情况；尚未构建或测试，不能视为生产就绪。
+
 ## 当前实现状态
 
 已完成 TypeScript/Node.js 工程骨架和初始 STDIO MCP 入口；原 Java/Maven 工程文件已移除。已添加 Linux Bash 部署脚本（x86_64、ARM64）和 Windows PowerShell 部署脚本（首期 x64），均提供用户级安装、更新、卸载和输出客户端 STDIO 配置。部署脚本尚未实际执行或做运行验证；Windows ARM64 仍待实机验证。
