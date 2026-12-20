@@ -167,7 +167,7 @@ export class AuthManager {
         body: JSON.stringify({ username: credential.username, password: credential.password })
       });
     } catch (error) {
-      if (error instanceof Error && (error.message.includes("HTTP 401") || error.message.includes("HTTP 403"))) {
+      if (error instanceof Error && (error.message.includes("HTTP 400") || error.message.includes("HTTP 401") || error.message.includes("HTTP 403"))) {
         throw new CredentialsInvalidError(master);
       }
       throw error;
@@ -228,9 +228,11 @@ export class AuthManager {
 
     const envelope = parsed as MasterAuthEnvelope;
     if (envelope.code !== 200) {
-      if (endpoint === "/api/auth/login") throw new CredentialsInvalidError(master);
-      const message = typeof envelope.message === "string" ? envelope.message : "未知业务错误";
-      throw new Error(`Master 认证失败：${message}`);
+      if (endpoint === "/api/auth/login"
+        && (envelope.code === 400 || envelope.code === 401 || envelope.code === 403)) {
+        throw new CredentialsInvalidError(master);
+      }
+      throw new Error("Master 认证失败（业务 code：" + String(envelope.code) + "）");
     }
     return envelope;
   }
