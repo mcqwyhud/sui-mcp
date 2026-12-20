@@ -23,7 +23,9 @@ function encode(value: unknown): string {
   if (value === null || value === undefined || typeof value === "object") {
     throw new UnsupportedParameterSerializationError("参数值不能为 null、undefined 或对象");
   }
-  return encodeURIComponent(String(value));
+  return encodeURIComponent(String(value)).replace(/[!\x27()*]/g, (character) =>
+    "%" + character.charCodeAt(0).toString(16).toUpperCase()
+  );
 }
 
 function scalar(value: unknown): string {
@@ -155,6 +157,9 @@ export function serializeOpenApiParameters(
     const location = parameter.in;
     if (typeof name !== "string" || !["path", "query", "header"].includes(String(location))) {
       throw new UnsupportedParameterSerializationError("OpenAPI 参数缺少有效 name/in");
+    }
+    if (location === "query" && parameter.allowReserved === true) {
+      throw new UnsupportedParameterSerializationError("暂不支持 allowReserved=true 的 Query 参数：" + name);
     }
     const key = String(location) + "." + name;
     consumed.add(key);
