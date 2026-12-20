@@ -95,7 +95,9 @@ export class MasterHttpClient {
           throw new Error("Master API 查询参数名称无效");
         }
         if (value === undefined) continue;
-        const values = Array.isArray(value) ? value : [value];
+        const values = typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+          ? [value]
+          : value;
         for (const item of values) {
           url.searchParams.append(key, String(item));
         }
