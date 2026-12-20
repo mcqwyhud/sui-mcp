@@ -44,11 +44,19 @@ function Test-NodeLts([string]$NodePath) {
 }
 
 function Get-Architecture {
-    if ($env:PROCESSOR_ARCHITECTURE -eq "AMD64" -or $env:PROCESSOR_ARCHITEW6432 -eq "AMD64") {
-        return "x64"
+    # 使用操作系统架构而非当前 PowerShell 进程架构，避免 ARM64 上的 x64 仿真进程误判。
+    try {
+        $OsArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+        if ($OsArchitecture -eq "X64") { return "x64" }
+        if ($OsArchitecture -eq "Arm64") { return "arm64" }
+    } catch {
+        # 旧版运行时回退到环境变量识别。
     }
-    if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") {
+    if ($env:PROCESSOR_ARCHITEW6432 -eq "ARM64" -or $env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
         return "arm64"
+    }
+    if ($env:PROCESSOR_ARCHITEW6432 -eq "AMD64" -or $env:PROCESSOR_ARCHITECTURE -eq "AMD64") {
+        return "x64"
     }
     Stop-WithError "暂不支持此 Windows CPU 架构；当前支持 x64，ARM64 需 Node.js 官方发行包可用。"
 }
@@ -85,7 +93,7 @@ function Ensure-Node {
         }
 
         Expand-Archive -Path $ArchivePath -DestinationPath $TempDir -Force
-        $ExtractedDir = Join-Path $TempDir ([System.IO.Path]::GetFileNameWithoutExtension([System.IO.Path]::GetFileNameWithoutExtension($ArchiveName)))
+        $ExtractedDir = Join-Path $TempDir ([System.IO.Path]::GetFileNameWithoutExtension($ArchiveName))
         if (-not (Test-Path (Join-Path $ExtractedDir "node.exe"))) {
             Stop-WithError "Node.js 解压后未找到 node.exe。"
         }
