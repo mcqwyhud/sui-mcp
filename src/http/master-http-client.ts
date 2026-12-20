@@ -68,7 +68,8 @@ export class MasterHttpClient {
     const hasTraversal = pathSegments.some((segment) => {
       let decoded: string;
       try { decoded = decodeURIComponent(segment); } catch { return true; }
-      return FORBIDDEN_PATH_SEGMENTS.has(decoded) || decoded.includes("/") || decoded.includes("\\");
+      return FORBIDDEN_PATH_SEGMENTS.has(decoded) || decoded.includes("/") || decoded.includes("\\\\")
+        || /%(?:2e|2f|5c)/i.test(decoded);
     });
     if (!requestPath.startsWith("/") || requestPath.startsWith("//")
       || /[?#\\]/.test(requestPath) || hasTraversal) {
