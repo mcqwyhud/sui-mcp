@@ -140,7 +140,9 @@ Each Master has its own base URL, credential reference, OpenAPI snapshot, and to
 - **Maven**: use a conventional Maven project so the build remains familiar to the existing Java ecosystem.
 - **Official MCP Java SDK**: use the upstream SDK rather than implementing MCP wire protocol, tool listing, or transport behavior ourselves. Pin a reviewed stable release and manage SDK artifacts consistently through its BOM where appropriate.
 - **No Spring Boot in the initial server**: the MCP adapter is a small standalone service. Avoid inheriting the Master web application stack or adding Spring AI solely to expose MCP. Add a framework only if a concrete operational requirement justifies it.
-- **Protocol compatibility**: initially target the established session-based MCP protocol over Streamable HTTP, with STDIO available for local MCP clients. Keep business tool handlers and Master HTTP execution independent from the transport. The SDK provides both established and newer stateless protocol implementations; newer protocol support can be added when target clients require it.
+- **Initial transport**: start with STDIO for the first functional milestone. It is process-based and avoids exposing a network listener before the server-side authentication boundary is implemented.
+- **Remote transport**: add Streamable HTTP as a separate deployment mode after defining inbound client authentication, Origin/Host validation, TLS/reverse-proxy assumptions, rate limits, and session-to-principal binding. The SDK transport does not itself authenticate callers; session IDs must not be treated as credentials.
+- **Protocol compatibility**: initially target the established session-based MCP protocol. Keep business tool handlers and Master HTTP execution independent from transport. The SDK also provides a newer stateless protocol implementation; add it when target clients require it.
 - **SDK version review**: at initialization, the official Java SDK release 2.2.1 is available and supports Java 17+; use the exact pinned version in the POM and revisit it through deliberate dependency updates rather than floating versions.
 
 ## 10. Initial delivery milestones
@@ -153,4 +155,4 @@ Each Master has its own base URL, credential reference, OpenAPI snapshot, and to
 6. Error mapping, refresh behavior, and high-risk confirmation.
 7. Dedicated file/binary support and broader schema compatibility.
 
-The first functional milestone should prioritize one configured Master and a complete JSON API path before expanding to multiple-Master operational features.
+The first functional milestone should prioritize one configured Master and a complete JSON API path over STDIO before expanding to remote transport and multiple-Master operational features.
