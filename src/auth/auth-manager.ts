@@ -122,8 +122,32 @@ export class AuthManager {
     return current;
   }
 
+  /**
+   * 供本机 credentials set 命令使用：先向 Master 验证管理员凭证并建立内存会话。
+   * 调用方必须在该方法成功后才把凭证写入系统密钥库。
+   */
+  async authenticateWithCredential(
+    masterId: string,
+    credential: MasterPasswordCredential
+  ): Promise<void> {
+    const master = this.#requireMaster(masterId);
+    await this.#serialize(master.id, async () => {
+      await this.#loginWithCredential(master, credential);
+    });
+  }
+
   async #login(master: MasterConfig): Promise<string> {
     const credential = await this.#getPasswordCredential(master);
+    return this.#loginWithCredential(master, credential);
+  }
+
+  async #loginWithCredential(
+    master: MasterConfig,
+    credential: MasterPasswordCredential
+  ): Promise<string> {
+    if (!credential.username || !credential.password) {
+      throw new Error("管理员用户名和密码不能为空");
+    }
     const envelope = await this.#request(master, "/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
