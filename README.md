@@ -36,7 +36,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Develop
 - Maven for dependency and project management.
 - Official MCP Java SDK, pinned to the reviewed release version in the project POM.
 - No Spring Boot or Spring AI dependency in the initial server: the service is a focused protocol adapter, not another Master application.
-- Start with the broadly compatible MCP session-based protocol and Streamable HTTP/STDIO transports; keep the transport-facing tool handlers independent so protocol compatibility can be extended without changing Master API execution.
+- Start with STDIO transport for the first functional milestone; add Streamable HTTP as a separate deployment mode after authentication, Origin/Host validation, and session-binding controls are designed. Keep tool handlers independent from transport so this does not affect Master API execution.
 
 ## Current status
 
