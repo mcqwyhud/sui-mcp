@@ -18,6 +18,15 @@ MCP 服务使用专门的 AI 管理员账号访问每个已配置的 Master。�
 - 每个 Master 的凭证必须隔离保存。
 - 收到 401/403 后不得静默切换账号或提升权限。
 
+### 凭证引用与存储边界
+
+- `masters.json` 只保存 Master ID、名称、基础 URL、启用状态、OpenAPI 路径和凭证引用；不得保存用户名、密码、JWT 或 Refresh Token。
+- 每个 Master 使用独立的 `credentialRef`，禁止跨 Master 隐式复用凭证。
+- 凭证由 CredentialProvider 读取。当前代码提供环境变量引用适配器作为开发/初始接入方式；它不是最终的桌面系统密钥库实现。
+- 正式系统凭证适配器目标：Windows Credential Manager；Linux Secret Service（由桌面密钥环提供）。若运行环境没有可用密钥服务，应明确报错或由用户选择受限文件方案，不得静默降级到明文配置。
+- 凭证提供器的接口与 Master 注册表解耦；未来增加操作系统密钥库不应改变 OpenAPI 或 HTTP 执行模块。
+- Token 仅保存在进程内存中，按 Master 隔离；STDIO 进程退出后清除。不得把 Token 写入注册表文件或日志。
+
 ## 3. Master 目标地址完整性
 
 - Master 基础 URL 由运维人员配置，并绑定到注册表中的对应实例。
