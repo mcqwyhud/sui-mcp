@@ -134,7 +134,16 @@ A Master entry is selected through a server-controlled identifier or an unambigu
 
 Each Master has its own base URL, credential reference, OpenAPI snapshot, and tool namespace. Credentials must never be shared across Master entries implicitly.
 
-## 9. Initial delivery milestones
+## 9. Runtime and protocol baseline
+
+- **Java 21**: align with the Java baseline already used by Sui Master while retaining a supported LTS runtime.
+- **Maven**: use a conventional Maven project so the build remains familiar to the existing Java ecosystem.
+- **Official MCP Java SDK**: use the upstream SDK rather than implementing MCP wire protocol, tool listing, or transport behavior ourselves. Pin a reviewed stable release and manage SDK artifacts consistently through its BOM where appropriate.
+- **No Spring Boot in the initial server**: the MCP adapter is a small standalone service. Avoid inheriting the Master web application stack or adding Spring AI solely to expose MCP. Add a framework only if a concrete operational requirement justifies it.
+- **Protocol compatibility**: initially target the established session-based MCP protocol over Streamable HTTP, with STDIO available for local MCP clients. Keep business tool handlers and Master HTTP execution independent from the transport. The SDK provides both established and newer stateless protocol implementations; newer protocol support can be added when target clients require it.
+- **SDK version review**: at initialization, the official Java SDK release 2.2.1 is available and supports Java 17+; use the exact pinned version in the POM and revisit it through deliberate dependency updates rather than floating versions.
+
+## 10. Initial delivery milestones
 
 1. Documentation and repository conventions.
 2. Runtime skeleton and MCP server transport.
