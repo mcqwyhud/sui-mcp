@@ -31,6 +31,7 @@ const EXCLUDED_PREFIXES = [
   "/api/admin-user/profile",
   "/api/menu",
   "/api/dict",
+  "/api/dict-item",
   "/actuator",
   "/swagger-ui",
   "/v3/api-docs"
