@@ -180,7 +180,8 @@ function containsBinarySchema(
   references = new Set<string>(),
   depth = 0
 ): boolean {
-  if (depth > 64 || !isRecord(schema)) return false;
+  if (depth > 64) throw new Error("响应 Schema 嵌套超过安全扫描深度");
+  if (!isRecord(schema)) return false;
   if (schema.format === "binary") return true;
   if (typeof schema.$ref === "string") {
     if (references.has(schema.$ref)) throw new Error("响应 Schema 存在循环引用：" + schema.$ref);
