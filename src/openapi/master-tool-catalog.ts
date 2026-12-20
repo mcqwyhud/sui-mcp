@@ -9,6 +9,7 @@ import { OpenApiOperationScanner, type ScannedOperation } from "./openapi-operat
 import {
   convertOpenApiParameterObject,
   convertOpenApiRequestBody,
+  resolveOpenApiLocalReference,
   resolveOpenApiParameters
 } from "./schema-converter.js";
 import { buildOperationRequest } from "./operation-request-builder.js";
@@ -88,10 +89,81 @@ function isHighRisk(operation: ScannedOperation): boolean {
     || /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic);
 }
 
+function containsBinarySchema(
+  schema: unknown,
+  document: OpenApiDocument,
+  references = new Set<string>(),
+  depth = 0
+): boolean {
+  if (depth > 64 || !isRecord(schema)) return false;
+  if (schema.format === "binary") return true;
+  if (typeof schema.$ref === "string") {
+    if (references.has(schema.$ref)) throw new Error("响应 Schema 存在循环引用：" + schema.$ref);
+    const next = new Set(references);
+    next.add(schema.$ref);
+    return containsBinarySchema(
+      resolveOpenApiLocalReference(document, schema.$ref),
+      document,
+      next,
+      depth + 1
+    );
+  }
+  if (isRecord(schema.properties)
+    && Object.values(schema.properties).some((item) => containsBinarySchema(item, document, references, depth + 1))) {
+    return true;
+  }
+  if (schema.items !== undefined && containsBinarySchema(schema.items, document, references, depth + 1)) {
+    return true;
+  }
+  if (isRecord(schema.additionalProperties)
+    && containsBinarySchema(schema.additionalProperties, document, references, depth + 1)) {
+    return true;
+  }
+  for (const key of ["allOf", "oneOf", "anyOf"]) {
+    if (Array.isArray(schema[key])
+      && schema[key].some((item) => containsBinarySchema(item, document, references, depth + 1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function ensureJsonResponsesSupported(
+  document: OpenApiDocument,
+  operation: ScannedOperation
+): void {
+  const responses = operation.operation.responses;
+  if (responses === undefined) return;
+  if (!isRecord(responses)) throw new Error("OpenAPI responses 结构无效");
+
+  for (const [status, responseValue] of Object.entries(responses)) {
+    let response = responseValue;
+    const references = new Set<string>();
+    while (isRecord(response) && typeof response.$ref === "string") {
+      if (references.has(response.$ref)) throw new Error("Response 引用存在循环：" + response.$ref);
+      references.add(response.$ref);
+      response = resolveOpenApiLocalReference(document, response.$ref);
+    }
+    if (!isRecord(response) || response.content === undefined) continue;
+    if (!isRecord(response.content)) throw new Error("Response content 结构无效：" + status);
+
+    for (const [mediaType, mediaValue] of Object.entries(response.content)) {
+      if (!/^application\/(?:json|[a-z0-9.+-]+\+json)$/i.test(mediaType)) {
+        throw new Error("响应媒体类型暂不支持：" + mediaType);
+      }
+      if (!isRecord(mediaValue)) throw new Error("Response 媒体类型定义无效：" + mediaType);
+      if (mediaValue.schema !== undefined && containsBinarySchema(mediaValue.schema, document)) {
+        throw new Error("响应 Schema 包含 binary 数据，必须使用专用文件适配器");
+      }
+    }
+  }
+}
+
 function createInputSchema(
   document: OpenApiDocument,
   operation: ScannedOperation
 ): z.ZodType {
+  ensureJsonResponsesSupported(document, operation);
   const parameters = operationParameters(document, operation);
   const parameterSchema = convertOpenApiParameterObject(parameters, document);
   const pathItem = document.paths[operation.path];
