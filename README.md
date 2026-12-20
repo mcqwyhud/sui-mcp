@@ -37,7 +37,7 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 
 ## 当前状态
 
-已完成 TypeScript / Node.js 工程、Master 注册表、管理员认证、Windows/Linux 系统密钥库、安全凭证录入命令、OpenAPI Schema 转换、参数序列化、HTTP 请求构建和动态 MCP Tool 注册基础链路。文件传输、二进制接口和部分复杂 Schema 仍需专用适配器；项目尚未经过构建、测试或实机部署验证。
+已完成 TypeScript / Node.js 工程、Master 注册表、管理员认证、Windows/Linux 系统密钥库、安全凭证录入命令、OpenAPI Schema 转换、参数序列化、HTTP 请求构建和动态 MCP Tool 注册基础链路。已对照 Master Controller 静态路由清单补齐暂缓/未实现接口排除及部分高风险确认规则。文件传输、二进制接口和部分复杂 Schema 仍需专用适配器；项目尚未经过构建、测试或实机部署验证。
 
 ## 技术基线
 
