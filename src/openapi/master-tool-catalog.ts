@@ -304,6 +304,7 @@ export class MasterToolCatalog {
                   path: request.path,
                   query: request.query,
                   headers: request.headers,
+                  ...(request.contentType === undefined ? {} : { contentType: request.contentType }),
                   ...(request.body === undefined ? {} : { body: request.body })
                 });
 
