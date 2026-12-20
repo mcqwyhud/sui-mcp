@@ -23,6 +23,9 @@ const EXCLUDED_EXACT_PATHS = new Set([
   "/api/payment/notify",
   "/api/payment/return"
 ]);
+const SKIPPED_OPERATION_IDS = new Map([
+  ["assignUserRoles", "Master 已明确标注该接口尚未实现，不注册为可执行 Tool"]
+]);
 const EXCLUDED_PREFIXES = [
   "/api/auth",
   "/api/admin-user/profile",
@@ -97,6 +100,15 @@ export class OpenApiOperationScanner {
           ...item,
           status: "skipped",
           reason: "缺少 operationId，无法生成稳定的 MCP Tool 身份"
+        });
+      }
+
+      const knownSkipReason = SKIPPED_OPERATION_IDS.get(item.operationId);
+      if (knownSkipReason) {
+        return Object.freeze({
+          ...item,
+          status: "skipped",
+          reason: knownSkipReason
         });
       }
 
