@@ -120,6 +120,7 @@ install_app() {
   else
     log "保留现有配置：$CONFIG_FILE"
   fi
+  chmod 600 "$CONFIG_FILE"
   log "安装完成：$COMMAND_PATH"
   log "运行该命令即可启动 STDIO MCP 进程。"
 }
