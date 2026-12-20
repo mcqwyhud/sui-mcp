@@ -14,6 +14,19 @@ type MasterAuthEnvelope = Readonly<{
   data?: unknown;
 }>;
 
+export class CredentialsRequiredError extends Error {
+  readonly code = "credentials_required";
+  readonly masterId: string;
+  readonly masterName: string;
+
+  constructor(master: MasterConfig) {
+    super("Master「" + master.name + "」尚未配置管理员凭证");
+    this.name = "CredentialsRequiredError";
+    this.masterId = master.id;
+    this.masterName = master.name;
+  }
+}
+
 const REFRESH_WINDOW_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -137,7 +150,7 @@ export class AuthManager {
   async #getPasswordCredential(master: MasterConfig): Promise<MasterPasswordCredential> {
     const credential = await this.#credentials.get(master.credentialRef);
     if (!credential || credential.kind !== "password") {
-      throw new Error(`Master「${master.name}」未配置可用的账号密码凭证`);
+      throw new CredentialsRequiredError(master);
     }
     return credential;
   }
