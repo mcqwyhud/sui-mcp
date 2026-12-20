@@ -26,17 +26,21 @@ require_linux() {
   command -v curl >/dev/null 2>&1 || fail "缺少 curl。"
   command -v tar >/dev/null 2>&1 || fail "缺少 tar。"
   command -v sha256sum >/dev/null 2>&1 || fail "缺少 sha256sum。"
+  command -v xz >/dev/null 2>&1 || fail "缺少 xz。"
 }
 
-node_major() {
-  "$1" -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || printf '0'
+node_is_supported_lts() {
+  local major is_lts
+  major="$("$1" -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || printf '0')"
+  is_lts="$("$1" -p 'Boolean(process.release.lts)' 2>/dev/null || printf 'false')"
+  [[ "$major" -ge "$MIN_NODE_MAJOR" && "$is_lts" == "true" ]]
 }
 
 ensure_node() {
   local current=""
   if command -v node >/dev/null 2>&1; then
     current="$(command -v node)"
-    if [[ "$(node_major "$current")" -ge "$MIN_NODE_MAJOR" ]]; then
+    if node_is_supported_lts "$current"; then
       NODE_BIN="$current"
       log "使用现有 Node.js $("$NODE_BIN" --version)。"
       return
