@@ -69,14 +69,7 @@ OpenAPI 文档描述的是 API 结构，不授予任何权限。
 
 确认机制只是防止误操作的安全措施，不能授予权限，也不能绕过 Master 的权限校验。
 
-确认记录必须绑定：
-
-- 确切的 Master 实例标识
-- 确切的 operation 身份
-- 已校验参数的规范化摘要
-- 较短的有效期和一次性使用约束
-
-任何参数发生变化都必须重新确认。确认预览中不能泄露秘密信息。
+当前高风险 Tool 通过 MCP `input_required` 多轮交互请求客户端向用户展示确认；确认响应与同一次 `tools/call` 的原始参数绑定，处理器重入后重新校验。拒绝、取消、未勾选或客户端不支持确认时均不执行。确认预览会隐藏 password/token/secret/credential 等字段。高风险识别目前基于 DELETE 方法及 operationId/summary/path 关键词，是防误操作启发式，仍需结合真实 Master OpenAPI 清单复核。
 
 ## 7. 输入与输出处理
 
