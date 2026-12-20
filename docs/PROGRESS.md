@@ -50,13 +50,13 @@ Master 注册表配置模型、JSON 加载校验、启用实例索引、Credenti
 
 MasterHttpClient 已实现通用 JSON HTTP 请求基础：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，并只返回必要响应头。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。该客户端尚未接入 MCP Tool 执行链路，也未做运行验证。
 
-业务 OpenAPI 加载、接口筛选、Schema 转换和动态 Tool 注册尚未实现。文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader 已实现：通过 MasterHttpClient 获取注册 Master 配置的 OpenAPI 路径，校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本及 info/paths。尚未实现 operation 枚举筛选、Schema 解析转换、缓存和动态 Tool 注册。文件上传、二进制下载/预览仍需专用适配器。
 
 ## 下一步计划
 
 1. 静态审查跨平台部署脚本和 TypeScript 工程；待用户授权后再执行依赖安装、构建或脚本验证。
 2. 实现 Windows Credential Manager 和 Linux Secret Service 凭证 Provider。
-3. 实现 OpenAPI 加载、operation 筛选、Schema 转换和能力报告。
+3. 实现 operation 枚举筛选、Schema 转换和能力报告（OpenAPI 文档加载器已建立）。
 4. 将 MasterHttpClient 接入 Tool 执行链路，补充参数映射、响应转换和错误映射。
 5. 实现动态 MCP Tool 注册、高风险操作确认和文档刷新。
 6. JSON API 闭环稳定后，再增加文件/二进制支持和远程 Streamable HTTP。
