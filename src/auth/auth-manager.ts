@@ -202,14 +202,18 @@ export class AuthManager {
 
   async #request(master: MasterConfig, endpoint: string, init: RequestInit): Promise<MasterAuthEnvelope> {
     const url = `${master.baseUrl}${endpoint}`;
-    const response = await this.#fetch(url, {
-      ...init,
-      redirect: "error",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    });
+    let response: Response;
+    try {
+      response = await this.#fetch(url, {
+        ...init,
+        redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+    } catch {
+      throw new Error("Master 认证网络请求失败或超时");
+    }
 
-    const body = await response.text();
-    if (body.length > 1_048_576) throw new Error("Master 认证响应超过大小限制");
+    const body = await this.#readLimitedBody(response);
 
     let parsed: unknown;
     try {
@@ -232,6 +236,38 @@ export class AuthManager {
       throw new Error(`Master 认证失败：${message}`);
     }
     return envelope;
+  }
+
+  async #readLimitedBody(response: Response): Promise<string> {
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 1_048_576) {
+      throw new Error("Master 认证响应超过大小限制");
+    }
+    if (!response.body) return "";
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 1_048_576) {
+          await reader.cancel();
+          throw new Error("Master 认证响应超过大小限制");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(merged);
   }
 
   #readToken(envelope: MasterAuthEnvelope, action: string): string {
