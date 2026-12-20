@@ -1,0 +1,115 @@
+import type { OpenApiDocument } from "./openapi-document-loader.js";
+
+export type OperationMethod = "get" | "post" | "put" | "patch" | "delete";
+
+export type OperationStatus = "eligible" | "excluded" | "skipped" | "unsupported";
+
+export type ScannedOperation = Readonly<{
+  identity: string;
+  path: string;
+  method: OperationMethod;
+  operationId?: string;
+  summary?: string;
+  description?: string;
+  tags: readonly string[];
+  status: OperationStatus;
+  reason?: string;
+  operation: Readonly<Record<string, unknown>>;
+}>;
+
+const METHODS = new Set<OperationMethod>(["get", "post", "put", "patch", "delete"]);
+const EXCLUDED_EXACT_PATHS = new Set([
+  "/api/health",
+  "/api/payment/notify",
+  "/api/payment/return"
+]);
+const EXCLUDED_PREFIXES = [
+  "/api/auth/",
+  "/api/menu",
+  "/api/dict",
+  "/actuator/",
+  "/swagger-ui/",
+  "/v3/api-docs"
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function getExclusionReason(path: string): string | undefined {
+  if (EXCLUDED_EXACT_PATHS.has(path)) return "认证回调、健康检查或暂不接入的支付回调接口";
+  if (!path.startsWith("/api/")) return "非业务 API 路径";
+  if (EXCLUDED_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+    return "认证生命周期、页面/字典管理或内部运维接口";
+  }
+  return undefined;
+}
+
+export class OpenApiOperationScanner {
+  scan(document: OpenApiDocument): readonly ScannedOperation[] {
+    const discovered: Array<Omit<ScannedOperation, "status" | "reason">> = [];
+
+    for (const [path, pathItemValue] of Object.entries(document.paths)) {
+      if (!isRecord(pathItemValue)) continue;
+
+      for (const [methodName, operationValue] of Object.entries(pathItemValue)) {
+        const method = methodName.toLowerCase() as OperationMethod;
+        if (!METHODS.has(method) || !isRecord(operationValue)) continue;
+
+        const operationId = optionalString(operationValue.operationId);
+        const tags = Array.isArray(operationValue.tags)
+          ? operationValue.tags.filter((tag): tag is string => typeof tag === "string")
+          : [];
+
+        discovered.push({
+          identity: method.toUpperCase() + " " + path,
+          path,
+          method,
+          operationId,
+          summary: optionalString(operationValue.summary),
+          description: optionalString(operationValue.description),
+          tags: Object.freeze(tags),
+          operation: Object.freeze(operationValue)
+        });
+      }
+    }
+
+    const operationIdCounts = new Map<string, number>();
+    for (const item of discovered) {
+      if (item.operationId) {
+        operationIdCounts.set(item.operationId, (operationIdCounts.get(item.operationId) ?? 0) + 1);
+      }
+    }
+
+    const results = discovered.map((item): ScannedOperation => {
+      const exclusion = getExclusionReason(item.path);
+      if (exclusion) {
+        return Object.freeze({ ...item, status: "excluded", reason: exclusion });
+      }
+
+      if (!item.operationId) {
+        return Object.freeze({
+          ...item,
+          status: "skipped",
+          reason: "缺少 operationId，无法生成稳定的 MCP Tool 身份"
+        });
+      }
+
+      if ((operationIdCounts.get(item.operationId) ?? 0) > 1) {
+        return Object.freeze({
+          ...item,
+          status: "skipped",
+          reason: "operationId 重复，冲突的接口均不注册"
+        });
+      }
+
+      return Object.freeze({ ...item, status: "eligible" });
+    });
+
+    return Object.freeze(results);
+  }
+}
