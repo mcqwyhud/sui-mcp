@@ -83,7 +83,7 @@ export class MasterHttpClient {
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {
-        if (!/^[A-Za-z0-9_.~-]{1,128}$/.test(key)) {
+        if (!/^[A-Za-z0-9_.~\\-\\[\\]]{1,128}$/.test(key)) {
           throw new Error("Master API 查询参数名称无效");
         }
         if (value === undefined) continue;
@@ -110,7 +110,7 @@ export class MasterHttpClient {
     };
     for (const [name, value] of Object.entries(customHeaders)) {
       if (!/^[!#$%&\x27*+.^_`|~0-9A-Za-z-]+$/.test(name)
-        || /^(authorization|proxy-authorization|cookie|host|content-length|connection)$/i.test(name)
+        || /^(authorization|proxy-authorization|cookie|host|content-type|accept|content-length|connection)$/i.test(name)
         || /[\r\n]/.test(value)) {
         throw new Error("Master API 自定义请求头无效或包含受保护字段");
       }
