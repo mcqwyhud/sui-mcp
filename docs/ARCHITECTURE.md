@@ -45,11 +45,11 @@ Master 当前认证契约是 `POST /api/auth/login` 使用管理员 `username`/`
 
 通过已配置的连接和认证策略获取 Master 的 OpenAPI 文档。必须校验响应内容，限制超时时间和响应体大小，并避免重定向到不可信目标。
 
-当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、页面/字典等非业务路径排除，并诊断缺失/重复 operationId。
+当前 `OpenApiDocumentLoader` 已通过 MasterHttpClient 获取注册项指定的 `openApiPath`，并校验 HTTP 状态、JSON 对象结构、OpenAPI 3.0.x/3.1.x 版本以及 `info`、`paths`。`OpenApiOperationScanner` 已枚举 GET/POST/PUT/PATCH/DELETE operation，执行认证生命周期、健康检查、管理员个人中心、菜单/字典/字典项等非业务路径排除；已明确未实现的 assignUserRoles operation 也跳过，并诊断缺失/重复 operationId。
 
 ### OpenApiParser 与 SchemaResolver（文档解析器与 Schema 解析器）
 
-Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。尚未全面覆盖 discriminator、所有 3.0/3.1 差异和复杂 Schema；无法安全表达的 operation 会跳过并记录诊断。
+Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测、对象/数组、required、additionalProperties、基础类型、enum、常见字符串/数字约束、nullable、oneOf/anyOf/allOf，以及 JSON RequestBody 和 Parameter 本地引用。尚未全面覆盖 discriminator、所有 3.0/3.1 差异和复杂 Schema；无法安全表达的 operation 会跳过并记录诊断。响应非 JSON 媒体类型或 binary Schema 的下载/预览接口不会注册为普通 JSON Tool；multipart 上传同样由 RequestBody 转换器显式拒绝。
 
 ### OperationFilter（接口筛选器）
 
@@ -90,7 +90,7 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 
 确认机制是防止误操作的安全措施，不是 Master 权限的替代品。
 
-当前高风险 Tool 通过 MCP `input_required` 多轮交互请求客户端向用户展示确认；确认响应与同一次 `tools/call` 的原始参数绑定，重入处理器后再次校验。拒绝、取消、未勾选或客户端不支持确认时均不执行。确认预览会隐藏 password/token/secret/credential 等字段。高风险识别目前基于 DELETE 方法和 operationId/summary/path 关键词，是防误操作启发式，仍需按 Master 实际 OpenAPI 清单复核。
+当前高风险 Tool 通过 MCP `input_required` 多轮交互请求客户端向用户展示确认；确认响应与同一次 `tools/call` 的原始参数绑定，重入处理器后再次校验。拒绝、取消、未勾选或客户端不支持确认时均不执行。确认预览会隐藏 password/token/secret/credential 等字段。高风险识别基于 DELETE 方法、写操作语义关键词，以及请求参数/Body Schema 中的密码、Token、Secret、Credential、API Key 等字段；仍是防误操作启发式，需按 Master 实际 OpenAPI 清单复核。
 
 ### CapabilityReport（能力报告）
 
