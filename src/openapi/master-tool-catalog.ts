@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ElicitResultSchema } from "@modelcontextprotocol/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { MasterHttpClient } from "../http/master-http-client.js";
@@ -96,6 +97,19 @@ function createInputSchema(
   return parameterSchema.extend({
     body: requestBody.required ? requestBody.schema : requestBody.schema.optional()
   });
+}
+
+function redactForConfirmation(value: unknown, depth = 0): unknown {
+  if (depth > 6) return "[嵌套内容已省略]";
+  if (Array.isArray(value)) return value.slice(0, 30).map((item) => redactForConfirmation(item, depth + 1));
+  if (!isRecord(value)) return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    result[key] = /(password|passwd|token|secret|credential|api.?key|private.?key)/i.test(key)
+      ? "[已隐藏]"
+      : redactForConfirmation(item, depth + 1);
+  }
+  return result;
 }
 
 function outputText(value: unknown): string {
@@ -234,8 +248,40 @@ export class MasterToolCatalog {
                 openWorldHint: true
               }
             },
-            async (input) => {
+            async (input, extra) => {
               try {
+                if (tool.highRisk) {
+                  const confirmation = await extra.sendRequest({
+                    method: "elicitation/create",
+                    params: {
+                      mode: "form",
+                      message: "高风险操作确认\nMaster：" + (this.#registry.get(tool.masterId)?.name ?? tool.masterId)
+                        + "\n操作：" + tool.operation.method.toUpperCase() + " " + tool.operation.path
+                        + "\n说明：" + (tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity)
+                        + "\n参数（敏感字段已隐藏）：\n" + outputText(redactForConfirmation(input))
+                        + "\n\n只有在你明确同意执行这项操作时才选择确认。",
+                      requestedSchema: {
+                        type: "object",
+                        properties: {
+                          confirm: {
+                            type: "boolean",
+                            title: "确认执行",
+                            description: "确认后将立即向指定 Master 发送该操作。"
+                          }
+                        },
+                        required: ["confirm"]
+                      }
+                    }
+                  }, ElicitResultSchema);
+
+                  if (confirmation.action !== "accept" || confirmation.content?.confirm !== true) {
+                    return {
+                      isError: true,
+                      content: [{ type: "text", text: "用户未明确确认，高风险操作未执行。" }]
+                    };
+                  }
+                }
+
                 const request = buildOperationRequest(
                   tool.document,
                   tool.operation,
