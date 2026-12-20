@@ -115,13 +115,21 @@ function Ensure-Node {
 function Write-Launcher {
     New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
     $NodeDir = Split-Path -Parent $script:NodeExe
-    $Launcher = @"
+    $TempLauncher = Join-Path $BinDir ("sui-mcp.tmp." + [guid]::NewGuid().ToString("N"))
+    try {
+        $Launcher = @"
 @echo off
 set "PATH=$NodeDir;%PATH%"
 set "SUI_MCP_CONFIG=$ConfigFile"
 "$script:NodeExe" "$AppDir\dist\index.js" %*
 "@
-    Set-Content -Path $CommandPath -Value $Launcher -Encoding ASCII
+        Set-Content -Path $TempLauncher -Value $Launcher -Encoding ASCII
+        Move-Item -Path $TempLauncher -Destination $CommandPath -Force
+    } finally {
+        if (Test-Path $TempLauncher) {
+            Remove-Item $TempLauncher -Force
+        }
+    }
 }
 
 function Install-App {
@@ -173,7 +181,7 @@ function Install-App {
             Pop-Location
         }
 
-        # 保留旧版本备份；新目录切换失败时恢复旧版本。
+        # 保留旧版本备份，直到程序切换、启动器写入和配置初始化全部成功。
         $BackupDir = Join-Path $InstallRoot ("app.backup." + [guid]::NewGuid().ToString("N"))
         $HadPrevious = Test-Path $AppDir
         if ($HadPrevious) {
@@ -181,15 +189,29 @@ function Install-App {
         }
         try {
             Move-Item $StageDir $AppDir
+            Write-Launcher
+            New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
+            if (-not (Test-Path $ConfigFile)) {
+                Copy-Item (Join-Path $ScriptRoot "config\masters.example.json") $ConfigFile
+                Write-Log "已创建初始配置：$ConfigFile"
+            } else {
+                Write-Log "保留现有配置：$ConfigFile"
+            }
         } catch {
+            $InstallError = $_
+            if (Test-Path $AppDir) {
+                Remove-Item $AppDir -Recurse -Force
+            }
             if ($HadPrevious -and (Test-Path $BackupDir)) {
                 try {
                     Move-Item $BackupDir $AppDir
                 } catch {
-                    Stop-WithError "新版本安装失败，且旧版本恢复失败；旧版本备份位于：$BackupDir"
+                    Stop-WithError "安装失败，且旧版本恢复失败；旧版本备份位于：$BackupDir"
                 }
+            } elseif (Test-Path $CommandPath) {
+                Remove-Item $CommandPath -Force
             }
-            throw
+            throw $InstallError
         }
         if (Test-Path $BackupDir) {
             Remove-Item $BackupDir -Recurse -Force
@@ -200,14 +222,6 @@ function Install-App {
         }
     }
 
-    Write-Launcher
-    New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
-    if (-not (Test-Path $ConfigFile)) {
-        Copy-Item (Join-Path $ScriptRoot "config\masters.example.json") $ConfigFile
-        Write-Log "已创建初始配置：$ConfigFile"
-    } else {
-        Write-Log "保留现有配置：$ConfigFile"
-    }
     Write-Log "安装完成：$CommandPath"
     Write-Log "将该命令配置到 AI 客户端，即可按需启动 STDIO MCP 进程。"
 }
