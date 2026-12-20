@@ -59,7 +59,7 @@ Master 注册表、AuthManager、MasterHttpClient 已接入 STDIO 运行入口�
 
 MasterHttpClient 已接入动态 Tool 执行链路：仅接受注册表中的 Master ID 和相对 API 路径，禁止重定向，限制请求/响应体大小，设置请求超时，保护认证及传输请求头，并保留 OpenAPI JSON 媒体类型。401 时调用 AuthManager 恢复管理员认证并重放一次；第二次仍为 401 时将响应交给上层，403 不刷新、不重试。尚未做构建或运行验证。
 
-OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；文件上传、二进制下载/预览仍需专用适配器。
+OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter Serializer 和 Operation Request Builder 已实现基础版本。新增 `MasterToolCatalog`，从每个启用 Master 的 OpenAPI 动态生成带 Master 命名空间的 MCP Tools，并将已校验参数映射到 MasterHttpClient。MCP 静态工具 `sui_master_status` 查询 Master/工具状态，`sui_master_capabilities` 展示每个 operation 的 registered/excluded/skipped/unsupported 诊断，`sui_refresh_tools` 重新加载 OpenAPI 并动态替换工具，无需重启。刷新失败时保留上一次可用工具目录。高风险操作通过 MCP `input_required` 请求用户确认，识别 DELETE、管理员/权限/余额/重启/迁移等写操作，并扫描请求参数和 Body Schema 的密码/Token/Secret 等字段；拒绝/取消/客户端不支持确认时失败关闭。当前已连接主要 JSON API 请求链路，但没有构建或运行验证；multipart 上传、非 JSON/binary 下载和预览会被标记 unsupported，不会误注册为 JSON Tool；后续仍需专用文件适配器。
 
 ## 下一步计划
 
