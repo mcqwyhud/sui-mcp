@@ -64,7 +64,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 ## 下一步计划
 
 1. 静态审查所有 TypeScript 文件、MCP SDK 2.6.0 API 兼容性、凭证库平台包和 Windows/Linux 部署脚本；未经授权不执行构建、测试或部署。
-2. 完善能力诊断：逐项呈现 registered/excluded/skipped/unsupported operation 及原因，并基于真实 Master OpenAPI 复核高风险操作识别规则。
+2. 基于真实 Master OpenAPI 实际加载结果，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别规则，确保不会漏掉高风险写操作。
 3. 补齐 OpenAPI 3.0/3.1 边界、discriminator、Parameter content、响应错误映射和最近有效文档快照保留。
 4. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署。
 5. JSON API 闭环稳定后，再增加 multipart/文件上传、二进制下载/预览和远程 Streamable HTTP。
