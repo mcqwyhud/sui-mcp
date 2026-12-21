@@ -116,7 +116,8 @@ function containsSensitiveSchema(
   }
   if (isRecord(schema.properties)) {
     for (const [name, property] of Object.entries(schema.properties)) {
-      if (/(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(name)
+      if (/(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(name)
+        || (isRecord(property) && (property.writeOnly === true || property.format === "password"))
         || containsSensitiveSchema(property, document, references, depth + 1)) {
         return true;
       }
@@ -148,7 +149,7 @@ function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boo
   if (operation.method === "delete"
     || (operation.method !== "get"
       && /(delete|remove|destroy|restart|reboot|reset|enable|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root|config|cdk|redeem|payment|deposit|withdraw|refund|charge|unlock)/i.test(semantic))
-    || /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(operation.path)) {
+    || /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(operation.path)) {
     return true;
   }
 
@@ -161,7 +162,7 @@ function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boo
   for (const parameter of resolveOpenApiParameters(parameters, document)) {
     if (!isRecord(parameter)) continue;
     if (typeof parameter.name === "string"
-      && /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
+      && /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(parameter.name)) {
       return true;
     }
     // 对象型 Query/Header 参数也可能在嵌套属性中携带敏感值，不能只检查参数名称。
@@ -313,7 +314,7 @@ function redactForConfirmation(value: unknown, depth = 0): unknown {
   if (!isRecord(value)) return value;
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
-    result[key] = /(password|passwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(key)
+    result[key] = /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(key)
       ? "[已隐藏]"
       : redactForConfirmation(item, depth + 1);
   }
