@@ -514,7 +514,7 @@ export class MasterToolCatalog {
               ].filter(Boolean).join("\n"),
               inputSchema: tool.inputSchema,
               annotations: {
-                readOnlyHint: tool.operation.method === "get",
+                readOnlyHint: tool.operation.method === "get" || tool.operation.operationId === "querySuiOnVps",
                 destructiveHint: tool.destructive,
                 idempotentHint: ["get", "put", "delete"].includes(tool.operation.method),
                 openWorldHint: true
