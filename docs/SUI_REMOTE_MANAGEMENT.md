@@ -516,9 +516,9 @@ Master API 完成后：
 1. [已完成静态核对] 确认 Master 与 Agent 均依赖 IoGame 21.34。
 2. [已确认] 框架具备 `invokeModuleMessage` 同步 request/response，以及 async/future API。
 3. [已确认] Master 使用 `MasterLogicStartup` 显式扫描 Action 包；Agent 当前启动配置未显式扫描 Action 包。
-4. [待完成] 验证同 tag 多 Agent 的精确实例寻址，优先核对 endpoint/client ID 路由字段。
-5. [待完成] 验证 21.34 的错误响应、超时和离线行为。
-6. [待完成] 确定 DTO/Proto 的归属仓库及生成流程。
+4. [已完成源码核对] `HeadMetadata.setEndPointClientId(int)`、Agent `idHash` 和内部 Broker endpoint 选择器均已在 IoGame 21.34 源码中确认。
+5. [已确认风险] endpoint 不存在时默认选择器可能回退同 tag 随机实例；必须加 Agent `targetServerId` 校验。
+6. [待完成] 验证 21.34 的错误响应、超时及离线行为，并明确 DTO/Proto 的归属仓库及生成流程。
 7. 形成最小请求/响应协议并明确异常语义。
 
 **阶段 A 未完成，不开始编写跨服请求转发代码。**
@@ -624,7 +624,7 @@ Master API 完成后：
 
 | 事项 | 当前状态 | 处理要求 |
 | --- | --- | --- |
-| Broker 请求/响应 API | 已确认框架提供 `invokeModuleMessage` / async / future | 仍需以 21.34 做精确目标路由与错误/超时行为验证 |
+| Broker 请求/响应 API | 已确认 `invokeModuleMessage` / async / future | 精确目标路由已由 21.34 源码确认；错误/超时行为仍需验证 |
 | Agent Action 注册位置 | 已定位启动类；当前未显式扫描 Action 包 | 新增 Action 时必须明确注册扫描包并验证启动后可调用 |
 | 请求/响应 DTO 或 Proto 归属 | 待核实 | 与现有 sui-core/协议生成方式统一 |
 | Broker 超时及取消 | 待核实 | 确认 21.34 的超时、取消和断线语义 |
@@ -710,23 +710,36 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 
 因此，文档中的目标解析模型应理解为：Room/VpsData 用来校验目标 VPS 的在线状态并保存该 Agent 的 endpoint 标识；Master 本地 BrokerClient 提供调用入口；真正的 Agent 精确寻址必须由 IoGame 消息路由元数据完成。
 
-### 17.4 精确路由是当前唯一关键技术阻塞点
+### 17.4 精确路由机制及安全边界（IoGame 21.34 源码已核实）
 
-IoGame 的 `HeadMetadata` API 文档描述了：
+已直接检查 IoGame 21.34 源码（项目依赖版本与两个目标仓库 pom 一致），确认：
 
-- `endPointClientId`：目标逻辑服 endpoint client ID。
-- `bindingLogicServerIds`：绑定的逻辑服 ID 列表，可让请求固定路由到指定逻辑服实例。
+- `HeadMetadata` 使用 Lombok `@Getter/@Setter`，可直接设置 `endPointClientId`。
+- `BrokerClientBuilder` 未显式设置 `id` 时会自动生成 UUID。
+- `BrokerClientModuleMessage.setId(id)` 会计算 `idHash=HashKit.hash32(id)`。
+- Master 的 `BrokerClientEvent.onlineLogic` 收到远端模块信息时可读取该 `idHash`。
+- `InnerModuleMessageBrokerProcessor` 会把请求元数据交给 `EndPointClientIdKit`，再按 `endPointClientId` 选择目标。
+- `DefaultBrokerClientRegion` 会优先查找该 endpoint，但找不到时会回退随机同类 Agent。
 
-但不能据此直接写入一个猜测的 setter。必须在 21.34 依赖中确认：
+因此建议实施路径：
 
-1. `RequestMessage`/其 metadata 是否提供可用的目标 endpoint 设置方法。
-2. Agent 注册时的逻辑服唯一 ID 如何映射为 endpoint client ID（是否使用 MurmurHash3 或框架内置转换）。
-3. `BrokerClient.getInvokeModuleContext().invokeModuleMessage(requestMessage)` 是否尊重该目标字段。
-4. 多个相同 tag 的 Agent 同时在线时，是否只会命中指定实例。
-5. 指定 Agent 离线时，是否返回可识别错误，而不是落到同 tag 的其他 Agent。
+1. Master 的 `onlineLogic` 将 `otherModuleMessage.getIdHash()` 保存到对应 `VpsData` 的新增非数据库字段，例如 `brokerEndpointId`。
+2. `offlineLogic` 只有在下线事件的 endpoint hash 与当前 `brokerEndpointId` 一致时，才清除此字段，防止旧连接的离线事件误清新连接。
+3. Master 构造管理 `RequestMessage` 后调用 `requestMessage.getHeadMetadata().setEndPointClientId(vpsData.getBrokerEndpointId())`，再调用 `BrokerClient.getInvokeModuleContext().invokeModuleMessage(requestMessage)`。
+4. 管理请求 payload 必须带 Master 解析得到的 `targetServerId`。Agent 在任何 S-UI 操作前，将它与 `AgentConfigLoader.config.pid` 比较；不一致立即返回 `TARGET_MISMATCH`，不得执行任何操作。
+5. Master 对 `VpsData.online`、endpoint hash 是否已记录、请求响应错误状态做前置检查；超时或 endpoint 不可用时不得重试到其他 Agent。
+
+这条路径不需要更改 Agent 当前随机生成的 Broker module ID，也不需要新增数据库表或重构 Node/VPS 关系。仍需在实际 21.34 依赖上验证超时、断连和错误响应语义。
+
+剩余验证项：
+
+1. 实际 21.34 依赖运行时是否按上述源码路径处理 endpoint 元数据。
+2. 多个相同 tag Agent 在线时，endpoint hash 是否只命中指定实例。
+3. Agent 离线、Broker 断连和请求超时时的返回码/异常表现。
+4. `BrokerClientItem` 的 `timeoutMillis` 默认来自 `IoGameGlobalConfig.timeoutMillis`；Master 可通过 BrokerClientBuilder 的 `timeoutMillis(...)` 显式配置，但需确定本项目期望值。
 6. Agent 当前 `BrokerClientBuilder` 没有显式设置 `.id(...)`；需要确认框架自动生成的模块 ID 是否稳定且能被 Master 捕获。若不稳定，应在 Agent 注册时显式设置唯一 ID（可由现有 `pid/serverId` 派生），并在 Master 的 `onlineLogic` 中保存对应 endpoint ID/hash。该字段只需作为 `VpsData` 的非数据库运行时状态，不要求新增数据库表或关系。
 
-在以上六点验证前，禁止用普通 `userId`、固定 tag 或随机同类路由来代替目标 VPS 寻址。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
+目标寻址机制已由 21.34 源码确认：Master 将捕获的 endpoint hash 写入 `HeadMetadata.endPointClientId`，再调用 `invokeModuleMessage(requestMessage)`。但由于目标 endpoint 不存在时框架会回退随机 Agent，Agent 端的 `targetServerId` 二次校验是上线前置条件，不能省略。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
 ### 17.5 安全配置提醒
 
