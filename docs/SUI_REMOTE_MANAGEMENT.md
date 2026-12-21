@@ -581,12 +581,12 @@ Master API 完成后：
 3. [已确认] Master 使用 `MasterLogicStartup` 显式扫描 Action 包；Agent 当前启动配置未显式扫描 Action 包。
 4. [已完成源码核对] `HeadMetadata.setEndPointClientId(int)`、Agent `idHash` 和内部 Broker endpoint 选择器均已在 IoGame 21.34 源码中确认。
 5. [已确认风险] endpoint 不存在时默认选择器可能回退同 tag 随机实例；必须加 Agent `targetServerId` 校验。
-6. [待完成] 验证 21.34 的错误响应、超时及离线行为。
-7. 在已核实的 `sui-core` 协议约定下确定 Protobuf order，并形成最小请求/响应契约。
+6. [运行验证待完成] 21.34 的错误响应、超时及离线行为仍需真实 Broker 环境验证。
+7. [已完成] `sui-core` 已增加独立模块号、请求/响应 DTO 和 Protobuf order。
 
-**阶段 A 未完成，不开始编写跨服请求转发代码。**
+**阶段 A 的源码核查已完成，运行验证待执行；阶段 B/C/D 的代码实现已提交。**
 
-### 阶段 B：共享协议与 Agent 管理命令
+### 阶段 B：共享协议与 Agent 管理命令（代码已提交，构建验证待执行）
 
 1. 在 `sui-core` 增加独立的管理模块号、命令和 request/response DTO。
 2. 确保 Master 与 Agent 使用同一版 `sui-core` 工件，按当前发布/本地安装流程同步依赖。
@@ -597,7 +597,7 @@ Master API 完成后：
 7. 完成入站写操作后的完整节点同步。
 8. 静态检查所有操作映射和异常路径。
 
-### 阶段 C：Master 转发与 HTTP API
+### 阶段 C：Master 转发与 HTTP API（代码已提交，构建验证待执行）
 
 1. 实现统一目标 VPS 定位。
 2. 实现 Broker 请求/响应封装。
@@ -607,7 +607,7 @@ Master API 完成后：
 6. 检查 Node/VPS 既有模型未被改变。
 7. 检查现有 Vue 前端是否受到 API/DTO 改动影响。
 
-### 阶段 D：MCP 动态发现
+### 阶段 D：MCP 动态发现（适配代码已提交，连接实测待执行）
 
 1. 检查 Master OpenAPI 文档。
 2. 检查 MCP operation 诊断。
@@ -623,7 +623,7 @@ Master API 完成后：
 
 ### 14.1 Agent 单元/组件验证
 
-- 入站列表查询返回完整数据。
+- 入站列表查询返回摘要；入站详情查询返回完整配置。
 - 入站新增、编辑、删除均调用对应 SuiManager 能力。
 - 每次入站写操作后重新读取完整入站列表并上报。
 - 出站新增、编辑、删除不触发节点列表同步。
@@ -690,12 +690,12 @@ Master API 完成后：
 | 事项 | 当前状态 | 处理要求 |
 | --- | --- | --- |
 | Broker 请求/响应 API | 已确认 `invokeModuleMessage` / async / future | 精确目标路由已由 21.34 源码确认；错误/超时行为仍需验证 |
-| Agent Action 注册位置 | 已定位启动类；当前未显式扫描 Action 包 | 新增 Action 时必须明确注册扫描包并验证启动后可调用 |
+| Agent Action 注册位置 | 已新增显式扫描 | 启动后仍需验证 Action 可实际调用 |
 | 请求/响应 DTO 或 Proto 归属 | 已确定放在 `sui-core` | 按现有 JProtobuf 规范增加独立管理消息，不改动 NodeProto |
 | Broker 超时及取消 | 待核实 | 确认 21.34 的超时、取消和断线语义 |
-| SuiManager 具体方法签名 | 已确认存在核心能力，签名需实施时逐项复核 | 按真实源码映射，不猜测参数 |
-| 入站同步失败补偿 | 需设计 | 区分配置保存成功和 Node 同步失败 |
-| 写操作幂等 | 需设计 | 超时后不得盲目重放非幂等操作 |
+| SuiManager 具体方法签名 | 已按当前源码映射 | 编译和运行时继续验证方法调用结果 |
+| 入站同步失败补偿 | 已实现部分成功状态 | 区分保存、刷新、同步消息提交；单向上报不代表 Master 已确认处理 |
+| 写操作幂等 | 未实现请求去重 | 超时后不得盲目重放非幂等操作；先查询资源状态 |
 | S-UI 保存后是否自动应用 | 需核实 | 响应中区分保存与应用，不推断 sing-box 状态 |
 | 同一 VPS 并发写保护 | 需核实 | 检查 Agent 现有并发策略，必要时增加实例级保护 |
 | Master 权限资源命名 | 实施时核实 | 遵循现有 ResourceName/权限约定 |
@@ -742,7 +742,7 @@ MCP
 
 - Agent 的 `AgentLogicStartup.createBarSkeleton()` 当前创建 `BarSkeletonBuilderParamConfig`，添加 `MyRunner` 和 EventBus Runner，但没有显式调用 `scanActionPackage(...)`。
 - Master 的 `MasterLogicStartup.createBarSkeleton()` 显式扫描 `NodeAction`、`MasterAction`、`WebAction` 的包。
-- Agent 当前源码树未发现既有 Action Controller 包；新增管理 Action 时必须明确配置扫描包并验证 Action 已注册。
+- Agent 已新增 `SuiManageAction`，并在 `AgentLogicStartup` 显式扫描；启动后的实际注册验证待执行。
 - Agent 的 `BrokerClientEvent.onlineLogic` 使用 Agent 上报的 `ioGamePid` 作为 Master 的 `serverId`。
 - 多个 Agent 使用同一个 `agentTag` 类别标签，具体实例通过 `pid` 区分；`agentName` 是逻辑服名称。
 
