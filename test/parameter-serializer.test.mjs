@@ -17,6 +17,7 @@ test("serializes exploded form arrays as repeated query parameters", () => {
 
 test("rejects security-sensitive headers and undeclared inputs", () => {
   assert.throws(() => serializeOpenApiParameters("/api/items", [{ name: "Authorization", in: "header" }], { "header.Authorization": "Bearer unsafe" }), UnsupportedParameterSerializationError);
+  assert.throws(() => serializeOpenApiParameters("/api/items", [{ name: "X-Forwarded-For", in: "header" }], { "header.X-Forwarded-For": "127.0.0.1" }), UnsupportedParameterSerializationError);
   assert.throws(() => serializeOpenApiParameters("/api/items", [], { unexpected: true }), /未声明的 Tool 输入字段/);
 });
 
