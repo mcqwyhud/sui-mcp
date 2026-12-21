@@ -190,7 +190,7 @@ function Install-App {
         try {
             Move-Item $StageDir $AppDir
             Write-Launcher
-            New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
+            New-Item -ItemType Directory -Path (Split-Path -Parent $ConfigFile) -Force | Out-Null
             if (-not (Test-Path $ConfigFile)) {
                 Copy-Item (Join-Path $ScriptRoot "config\masters.example.json") $ConfigFile
                 Write-Log "已创建初始配置：$ConfigFile"
