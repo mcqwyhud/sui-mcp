@@ -772,6 +772,18 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 4. `BrokerClientItem` 的 `timeoutMillis` 默认来自 `IoGameGlobalConfig.timeoutMillis`；Master 可通过 BrokerClientBuilder 的 `timeoutMillis(...)` 显式配置，但需确定本项目期望值。
 目标寻址机制已由 21.34 源码确认：Master 将捕获的 endpoint hash 写入 `HeadMetadata.endPointClientId`，再调用 `invokeModuleMessage(requestMessage)`。但由于目标 endpoint 不存在时框架会回退随机 Agent，Agent 端的 `targetServerId` 二次校验是上线前置条件，不能省略。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
+对应的 IoGame 21.34 源码（固定到核查时的 commit，便于后续复核）：
+
+- [HeadMetadata.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/common/common-core/src/main/java/com/iohao/game/action/skeleton/protocol/HeadMetadata.java)
+- [BrokerClientBuilder.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/net-bolt/bolt-core/src/main/java/com/iohao/game/bolt/broker/core/client/BrokerClientBuilder.java)
+- [BrokerClientModuleMessage.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/net-bolt/bolt-core/src/main/java/com/iohao/game/bolt/broker/core/message/BrokerClientModuleMessage.java)
+- [InnerModuleMessageBrokerProcessor.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/net-bolt/bolt-broker-server/src/main/java/com/iohao/game/bolt/broker/server/processor/InnerModuleMessageBrokerProcessor.java)
+- [DefaultBrokerClientRegion.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/net-bolt/bolt-broker-server/src/main/java/com/iohao/game/bolt/broker/server/balanced/region/DefaultBrokerClientRegion.java)
+- [BrokerClientItem.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/net-bolt/bolt-core/src/main/java/com/iohao/game/bolt/broker/core/client/BrokerClientItem.java)
+- [HashKit.java](https://github.com/iohao/ioGame/blob/7294ee67f220de7197e82779da643d2be094d65b/common/common-micro-kit/src/main/java/com/iohao/game/common/kit/HashKit.java)
+
+以上是源码静态核对，不等同于本项目在真实 Broker 环境中的运行验证。
+
 ### 17.5 安全配置提醒
 
 本次静态检查还发现 Agent 仓库当前跟踪的配置文件中包含看起来像凭证的字段（Broker key 与 S-UI API key）。本文不复制这些值。若它们是真实或仍在使用的凭证，应尽快轮换，并将配置改为部署时注入的本机私密配置；仅从当前文件删除并不能清除 Git 历史中的旧值。此项是独立的安全整改，不应与 S-UI 管理功能混在同一个提交中。
