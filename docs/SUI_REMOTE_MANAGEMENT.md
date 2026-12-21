@@ -2,7 +2,7 @@
 
 > 状态：Implementation Plan（实施设计草案）
 >
-> 本文定义 `sui-mcp`、`sui-master`、`sui-agent` 三个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力、实施顺序和验收标准。本文不是实现完成声明。凡标注“待核实”的内容，必须先检查对应仓库当前源码和 IoGame/Broker 实际 API，再确定最终实现。本文后续补充记录了阶段 A 的源码核查结果；其中“请求/响应 API 存在”已确认，但“按 serverId 精确寻址某一 Agent”仍是编码前置条件。
+> 本文定义 `sui-mcp`、`sui-master`、`sui-agent`、`sui-core` 四个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力、实施顺序和验收标准。本文不是实现完成声明。凡标注“待核实”的内容，必须先检查对应仓库当前源码和 IoGame/Broker 实际 API，再确定最终实现。本文后续补充记录了阶段 A 的源码核查结果；其中“请求/响应 API 存在”已确认，但“按 serverId 精确寻址某一 Agent”仍是编码前置条件。
 
 ## 1. 背景与目标
 
@@ -24,6 +24,8 @@ sui-agent（目标 VPS 上的子控）
    │ 本机 S-UI API v2
    ▼
 S-UI
+
+共享协议：sui-core（Master 与 Agent 编译时共同依赖，不是运行时转发节点）
 ```
 
 关键原则：
@@ -109,7 +111,22 @@ S-UI
 - 精确 endpoint 路由、`idHash` 获取、`HeadMetadata.setEndPointClientId` 和默认选择器回退行为已在 IoGame 21.34 源码中核实，详见第 17.4 节。
 - 请求/响应 DTO 或 Proto 的归属仓库及生成流程仍需核实。
 
-### 3.3 sui-mcp
+### 3.3 sui-core
+
+目标仓库：`mcqwyhud/sui-core`
+
+目标分支：`master`
+
+该仓库是 Master 与 Agent 共用的协议/模型库，两个项目均通过 Maven 依赖 `com.mcqwy.suicore:sui-core:1.0-SNAPSHOT`。已检查其当前源码：
+
+- `com.mcqwy.suicore.message.CmdModule` 统一定义 IoGame 模块命令号，当前已有 `agentLoginCmd`、`nodeCmd`、`userCmd`、`masterCmd`、`webCmd`。
+- `NodeCmd` 定义现有节点上报子命令。
+- `NodeProto`、`Inbound` 等消息类使用 JProtobuf 的 `@ProtobufClass`、`@Protobuf(order=...)` 以及 Lombok getter/setter。
+- `NodeProto` 是现有 Agent → Master 节点同步协议；S-UI 管理请求/响应应与节点上报协议分开，不要复用或扩展成一个语义混杂的大消息。
+
+本次建议在 `sui-core` 增加独立管理命令模块号及请求/响应 DTO，使 Agent 和 Master 使用同一套序列化契约，避免两个仓库各自定义重复类。
+
+### 3.4 sui-mcp
 
 目标仓库：`mcqwyhud/sui-mcp`
 
@@ -214,20 +231,21 @@ Node（总控节点）
 
 ## 6. 跨仓库消息协议设计
 
-以下仅为逻辑协议草案，最终字段类型、命名、包结构及序列化方式必须与当前 `sui-core`/IoGame 协议规范对齐。
+协议 DTO 的归属已明确为 `sui-core`：Master 与 Agent 共同依赖同一套 JProtobuf 消息类。以下字段是建议的共享契约，最终字段类型、命名和 Protobuf order 必须按当前 `sui-core` 规范实现。
 
 ### 6.1 请求
 
-建议抽象为一个通用管理请求，而不是每种 S-UI 操作都单独建立一套 Broker 路由：
+建议在 `sui-core` 的 `com.mcqwy.suicore.message` 中增加独立的 `SuiManageRequest`，并通过单一管理 Action 承载有限操作枚举，而不是每种 S-UI 操作都单独建立一套 Broker 路由：
 
 | 字段 | 语义 |
 | --- | --- |
-| requestId | 请求关联标识；若框架已内置关联 ID，优先复用 |
-| operation | 具体操作标识 |
-| resource | 资源类型，例如 inbound、outbound、route |
+| requestId | 业务追踪 ID（IoGame 本身负责请求/响应关联） |
+| targetServerId | Master 解析得到的目标 VPS serverId；Agent 必须与本机 pid 比较 |
+| operation | 有限的操作标识，例如 inbound.list、inbound.create、route.move |
 | resourceId | 目标资源 ID；创建操作可为空 |
-| payload | 操作参数或完整配置对象 |
-| options | 可选执行选项，例如预期版本/配置标识 |
+| payloadJson | JSON 字符串；Agent 按 operation 解析成对应的强类型 DTO |
+
+请求 envelope 建议保持简单的 Protobuf 标量字段，不在共享协议中定义全部 S-UI 深层配置模型。`payloadJson` 不允许触发任意类名反序列化；Agent 必须按白名单 operation 映射到固定 Java 类型。
 
 约束：
 
@@ -238,18 +256,18 @@ Node（总控节点）
 
 ### 6.2 响应
 
-建议逻辑字段：
+建议在 `sui-core` 增加 `SuiManageResponse`，逻辑字段：
 
 | 字段 | 语义 |
 | --- | --- |
-| requestId | 对应请求的关联标识 |
+| requestId | 对应请求的业务追踪 ID |
 | success | 业务操作是否成功 |
 | code | 稳定的结果/错误代码 |
 | message | 面向调用方的简明说明 |
-| data | 查询结果或操作结果 |
-| configSaved | 是否已保存到 S-UI |
-| applied | 是否确认已应用配置；未知时必须能表达未知 |
-| warnings | 不影响主结果但需要说明的警告 |
+| dataJson | 查询结果或操作结果 JSON |
+| configSaved | 是否已保存到 S-UI；未知可为空 |
+| applied | 是否确认已应用配置；未知可为空 |
+| inboundSyncSuccess | 入站写操作后的节点全量同步结果；非入站操作可为空 |
 
 最终响应模型应遵循现有协议风格。若现有 DTO 不适合承载以上状态，可调整字段，但必须保留“保存”和“应用”状态的区分。
 
@@ -494,7 +512,21 @@ Master API 完成后：
 
 **禁止在该分支运行 Maven build、test、package 或 deploy。** 可做静态源码检查和文档/API 契约审查。
 
-### 12.3 sui-mcp
+### 12.3 sui-core
+
+仓库：`mcqwyhud/sui-core`，分支：`master`
+
+预计涉及：
+
+- `CmdModule`：增加独立的 S-UI 管理模块命令号，不能复用 `nodeCmd`。
+- 新增 `SuiManageCmd`：定义管理请求 Action 的子命令。
+- 新增 `SuiManageRequest`、`SuiManageResponse`：使用现有 JProtobuf 注解规范定义共享消息。
+- `SuiManageRequest` 至少包含 `requestId`、`targetServerId`、`operation`、`resourceId`、`payloadJson`。
+- `SuiManageResponse` 至少包含 `requestId`、`success`、`code`、`message`、`dataJson`、`configSaved`、`applied`、`inboundSyncSuccess`。
+- 不修改既有 `NodeProto` 的字段和序列化顺序，保持现有节点同步协议兼容。
+- 不在共享 DTO 的 `toString()` 中输出完整 `payloadJson`/`dataJson`，避免把用户配置或敏感信息写入日志。
+
+### 12.4 sui-mcp
 
 仓库：`mcqwyhud/sui-mcp`，分支：`main`
 
@@ -522,7 +554,18 @@ Master API 完成后：
 
 **阶段 A 未完成，不开始编写跨服请求转发代码。**
 
-### 阶段 B：Agent 管理命令
+### 阶段 B：共享协议与 Agent 管理命令
+
+1. 在 `sui-core` 增加独立的管理模块号、命令和 request/response DTO。
+2. 明确三个项目使用同一版 `sui-core` 工件，按当前发布/本地安装流程同步依赖。
+3. 在 Agent 的 `AgentLogicStartup` 中显式扫描新增管理 Action 包。
+4. 实现有限操作分发、目标 serverId 校验和参数校验。
+5. 复用 SuiManager 的入站、出站、路由操作。
+6. 实现结构化成功/失败响应。
+7. 完成入站写操作后的完整节点同步。
+8. 静态检查所有操作映射和异常路径。
+
+### 阶段 B（原 Agent 管理命令）
 
 1. 注册 Agent 管理请求入口。
 2. 实现有限操作分发和参数校验。
@@ -741,3 +784,18 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 ### 17.5 安全配置提醒
 
 本次静态检查还发现 Agent 仓库当前跟踪的配置文件中包含看起来像凭证的字段（Broker key 与 S-UI API key）。本文不复制这些值。若它们是真实或仍在使用的凭证，应尽快轮换，并将配置改为部署时注入的本机私密配置；仅从当前文件删除并不能清除 Git 历史中的旧值。此项是独立的安全整改，不应与 S-UI 管理功能混在同一个提交中。
+
+
+## 18. sui-core 共享协议核查补充
+
+已检查私有仓库 `mcqwyhud/sui-core` 的 `master` 分支：
+
+- Agent 与 Master 均依赖 `com.mcqwy.suicore:sui-core:1.0-SNAPSHOT`。
+- `CmdModule` 统一维护 IoGame 模块号，`NodeCmd` 维护节点上报子命令。
+- 共享消息类使用 JProtobuf 的 `@ProtobufClass`、`@Protobuf(order=...)` 和 Lombok getter/setter。
+- 因此，管理消息契约应放在 `sui-core`，而不是分别写在 Agent 和 Master，也不应把管理命令塞入现有 `NodeCmd`。
+- 建议增加独立 `suiManageCmd` 模块号及 `SuiManageCmd`，并新增 `SuiManageRequest`/`SuiManageResponse`。管理 Action 使用非 void 返回类型，保证 Broker request/response。
+- 为降低跨仓库配置模型耦合，建议共享 envelope 使用标量字段和 JSON 字符串承载 payload/data；Agent 按 operation 白名单将 JSON 解析为固定强类型 DTO，严禁任意类名反序列化。
+- 不修改 `NodeProto` 的现有 Protobuf 字段顺序和语义；节点全量同步仍走原有 `NodeCmd.changeNode`。
+
+这意味着实际协同范围是四个仓库：`sui-core` 定义共享消息契约，`sui-agent` 执行 S-UI 操作，`sui-master` 做权限和 Broker 转发，`sui-mcp` 通过 OpenAPI 自动发现 Master API。
