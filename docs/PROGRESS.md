@@ -105,3 +105,20 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [ ] 尚无 package-lock.json、自动化测试套件或 CI 工作流；当前环境不能访问 GitHub/npm，不能执行依赖安装、TypeScript check 或 build。
 - [ ] Linux/Windows 安装升级回滚、密钥库、隐藏输入、MCP 客户端联调及真实 Master OpenAPI 覆盖均未实测。
 - [x] 第一阶段功能冻结；后续只处理验收阻断项或用户明确提出的新任务。
+
+## S-UI 远程管理扩展（2026-12-21）
+
+- [x] `sui-core` 新增统一 `SuiManageRequest` / `SuiManageResponse` / `SuiManageCmd`，并注册 `CmdModule.suiManageCmd = 6`。
+- [x] `sui-agent` 新增 `SuiManageAction`，显式注册 Action 扫描，覆盖入站、出站、路由及状态查询。
+- [x] Agent 校验 `targetServerId == AgentConfigLoader.config.pid`，使用 operation 白名单，禁止请求错误路由到其他 VPS 后执行。
+- [x] 入站写操作后重新加载 SuiDataHolder，并复用现有单向节点同步消息提交完整入站列表；响应明确区分 S-UI 保存、刷新和同步消息提交状态。
+- [x] `sui-master` 在 VpsData 新增非数据库字段 `brokerEndpointId`；上线事件记录远端 `idHash`，下线事件按 endpoint 匹配，防止旧连接迟到事件清理新连接状态。
+- [x] `sui-master` 新增 `/api/sui/{serverId}/query` 与 `/api/sui/{serverId}/execute`，分别使用 `view:sui` / `edit:sui` 权限，并沿用现有 BrokerClient + endpoint 定向请求/响应。
+- [x] Master 使用现有 PermissionScanner 自动发现并注册新权限；不新增数据库表，不修改 Node/VPS 关系。
+- [x] Master Broker 请求等待上限设为 60 秒；MCP HTTP 请求超时设为 70 秒。IoGame 21.34 将 RemotingException/InterruptedException 转换为系统错误响应，超时与连接异常不保证能稳定区分；错误结果应视为可能未知，写操作先查询再决定是否重试。
+- [x] `sui-mcp` 继续复用 OpenAPI 动态 Tool 发现；S-UI 写操作标记为高风险并要求用户确认，查询操作标记为只读。
+- [x] 更新 `docs/SUI_REMOTE_MANAGEMENT.md`，记录实现内容、错误码、超时预算和验证边界。
+- [ ] 尚未执行 `sui-core` / `sui-agent` Maven 构建与测试；`sui-master` Maven 构建/测试按约束未运行。
+- [ ] 尚未通过真实 Master `/v3/api-docs` 验证新 operation，也未验证管理员账号是否获得 `view:sui` / `edit:sui` 权限。
+- [ ] 尚未实测多 Agent endpoint 定向、Agent 目标二次校验、S-UI API 操作、Broker 超时和入站同步。
+- [ ] 尚未在 MCP 客户端实际调用 `sui_refresh_tools` 并完成端到端测试。
