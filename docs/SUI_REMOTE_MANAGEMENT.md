@@ -802,3 +802,87 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 - 不修改 `NodeProto` 的现有 Protobuf 字段顺序和语义；节点全量同步仍走原有 `NodeCmd.changeNode`。
 
 这意味着实际协同范围是四个仓库：`sui-core` 定义共享消息契约，`sui-agent` 执行 S-UI 操作，`sui-master` 做权限和 Broker 转发，`sui-mcp` 通过 OpenAPI 自动发现 Master API。
+
+
+### 17.6 Broker 错误与超时处理（21.34 源码核查）
+
+本节基于固定 commit `7294ee67f220de7197e82779da643d2be094d65b` 的 `BrokerClientItem`、`BrokerClientBuilder` 和 `BrokerClient` 源码补充。
+
+已确认的行为：
+
+- `BrokerClientBuilder.timeoutMillis` 是可配置项，默认值来自 `IoGameGlobalConfig.timeoutMillis`；构建 BrokerClient 时会传递到 BrokerClientItem。
+- `BrokerClientItem.invokeSync(request)` 使用该 timeoutMillis 调用 Bolt `rpcClient.invokeSync(...)`。
+- `BrokerClientItem.invokeModuleMessage(requestMessage)` 会把请求包装成 `InnerModuleMessage` 并同步等待响应。
+- 该方法捕获 `RemotingException` 和 `InterruptedException`，记录日志，并返回一个新的 `ResponseMessage`；其 `responseStatus` 设置为 `ActionErrorEnum.systemOtherErrCode`，`validatorMsg` 设置为异常消息。
+- 若当前 Broker 连接不可用，底层 `activeConnection()` 会抛出 `RemotingException`，同样会被上述方法转换成系统错误响应。
+- 因此，调用 `invokeModuleMessage` 的上层通常不会直接收到超时异常。仅靠该返回值的系统错误状态，不能可靠地区分“请求超时”“Broker 连接不可用”“其他 Remoting 错误”。不能通过匹配异常文案来做稳定业务判断。
+
+建议设置明确的 Broker 请求等待上限，例如 8 秒（最终数值应结合 S-UI API 响应时间及 HTTP 层超时预算确定）：
+
+```java
+BrokerClient brokerClient = BrokerClient.newBuilder()
+        .appName("sui-master")
+        .tag("sui-master")
+        .timeoutMillis(8_000)
+        // 保留项目当前已有的 barSkeleton、brokerAddress 等配置
+        .build();
+```
+
+这是构建器配置片段，不应另起一个 BrokerClient 覆盖 Master 当前已经运行的实例；实际修改应落在 Master 现有 BrokerClient 创建位置，并保留已有配置链。
+
+Master 调用侧应先验证目标 VPS 在线状态和 endpoint 标识，再发起调用，并检查响应状态。下面是错误处理结构示例；`SUCCESS_STATUS_CODE` 应在实现时使用项目当前 IoGame 21.34 中确认的成功状态常量，不要凭猜测定义：
+
+```java
+ResponseMessage response;
+try {
+    response = brokerClient.getInvokeModuleContext()
+            .invokeModuleMessage(requestMessage);
+} catch (RuntimeException ex) {
+    // 只兜底捕获调用入口之外的运行时异常。
+    // invokeModuleMessage 内部的 RemotingException /
+    // InterruptedException 通常已被框架转换成 ResponseMessage。
+    log.error("S-UI Broker 调用发生未预期异常, serverId={}", serverId, ex);
+    throw new SuiManageException("BROKER_CALL_FAILED",
+            "Broker 调用失败");
+}
+
+if (response == null) {
+    throw new SuiManageException("BROKER_NO_RESPONSE",
+            "Broker 未返回响应");
+}
+
+if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
+    // 框架传输异常会落到 systemOtherErrCode；
+    // 业务 Action 的错误状态也会通过 ResponseMessage 返回。
+    // 这里不要把所有非成功状态都认定为超时。
+    log.warn("S-UI Broker 返回错误, serverId={}, status={}, detail={}",
+            serverId,
+            response.getResponseStatus(),
+            response.getValidatorMsg());
+
+    throw new SuiManageException("BROKER_REMOTE_ERROR",
+            "子控请求失败或 Broker 通信异常");
+}
+
+// 只有 Broker 响应本身成功后，才继续解析共享 SuiManageResponse，
+// 并依据其中的 success/code 判断 S-UI 业务操作是否成功。
+```
+
+注意：上面是结构示例，`SuiManageException`、`serverId`、`SUCCESS_STATUS_CODE` 需要在实际 Master 代码中按现有异常体系、局部变量和 IoGame 21.34 成功状态常量落实；不是声称这些项目类/常量目前已经存在。
+
+#### 错误分类规则
+
+| 场景 | Master 对外建议错误 | 处理 |
+| --- | --- | --- |
+| serverId 无对应房间 | TARGET_NOT_FOUND | 不调用 Broker |
+| VPS 未在线或 endpointId 缺失 | AGENT_OFFLINE | 不调用 Broker |
+| 框架返回 systemOtherErrCode | BROKER_TRANSPORT_ERROR | 记录 validatorMsg；不要仅凭文案断言超时 |
+| Broker 返回其他非成功状态 | BROKER_REMOTE_ERROR | 保留框架状态用于内部诊断 |
+| Agent 返回 success=false | 使用 Agent 的稳定业务 code | 映射为 HTTP 业务错误 |
+| 收到合法响应但 dataJson 无法解析 | AGENT_RESPONSE_INVALID | 不得当作成功 |
+| 超过 Broker 等待上限 | 当前框架包装为 systemOtherErrCode | 若要稳定区分 BROKER_TIMEOUT，需增加可验证的超时识别机制，或改用可直接观察底层异常的受控调用封装 |
+
+**重要限制：** 当前核查到的 `invokeModuleMessage` 封装把 RemotingException 和 InterruptedException 合并成同一种系统错误响应。仅靠该 API 的上层 ResponseMessage，不能可靠区分超时与连接不可用。实施时第一版应将其统一映射为 `BROKER_TRANSPORT_ERROR`，不要伪造精确的 `BROKER_TIMEOUT`。若产品必须向 MCP 精确报告超时，需要在 Master 中实现并验证一层能够保留底层异常类型的调用封装；同时要处理线程中断并恢复中断标记，不能简单吞掉 InterruptedException。
+
+超时后禁止自动重试新增/删除等非幂等写操作，因为 Agent 可能已经完成写入，只是响应未能返回。应返回“结果未知/请求超时待核实”语义，并让调用方先查询资源状态再决定后续动作。
+
