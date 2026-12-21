@@ -34,6 +34,7 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 - [安全设计](docs/SECURITY.md)
 - [开发规范](docs/DEVELOPMENT.md)
 - [开发进度](docs/PROGRESS.md)
+- [通用 AI 客户端接入教程](docs/CLIENT_SETUP.md)
 
 ## 当前状态
 
@@ -124,3 +125,22 @@ STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户�
 - 未经明确授权，不运行构建、测试、打包或部署命令。
 - 每次修改尽量保持范围小、便于审查。
 - 不提交凭证、JWT、包含秘密的真实 Master 地址或生产环境配置。
+
+
+## AI 客户端接入
+
+Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支持通过本地命令启动 MCP Server（STDIO），就可以接入；Sui MCP 不依赖某个 AI 品牌，也不为不同客户端重复开发业务 API。
+
+安装脚本会创建 Master 配置文件，并输出通用的 `mcpServers` 配置片段。将片段中的 `command`、`args` 和 `env` 按客户端要求填入其 MCP 配置即可。不同客户端的配置文件路径、导入方式和 JSON 外层结构并不完全相同，因此脚本不会未经确认就修改客户端配置文件；这不影响 MCP 协议层的通用兼容性。
+
+完整步骤（包括 Windows/Linux 配置示例、凭证录入、连接验证和故障排查）见[通用 AI 客户端接入教程](docs/CLIENT_SETUP.md)。
+
+快速流程：
+
+1. 在运行 AI 客户端的本机执行部署脚本。
+2. 编辑 `masters.json`，配置 Master 地址并启用实例。
+3. 在本机终端执行 `sui-mcp credentials set <master-id>`，安全录入管理员凭证。
+4. 将 `print-config` 输出的 STDIO 配置加入 AI 客户端。
+5. 重启/刷新 AI 客户端连接，并调用 `sui_master_status`、`sui_refresh_tools`。
+
+**注意：** 仅向 AI 客户端提供 GitHub 仓库地址或 Master API 地址，不会自动建立 MCP 连接。STDIO MCP 必须安装在 AI 客户端能够启动本地进程的机器上。远程 HTTP MCP 尚未实现。
