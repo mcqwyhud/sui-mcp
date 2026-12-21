@@ -27,8 +27,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - name: Resolve dependencies
-        run: npm install --no-audit --no-fund
+      - name: Generate dependency lock
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Clean dependency install
+        run: npm ci --no-audit --no-fund
       - name: Type check
         run: npm run check
       - name: Build
