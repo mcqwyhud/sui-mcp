@@ -125,13 +125,7 @@ Linux：
 ~/.local/bin/sui-mcp print-config
 ```
 
-Windows：
-
-```powershell
-& "$HOME\.local\bin\sui-mcp.cmd" --help
-```
-
-Windows 的部署脚本也可以直接重新输出配置片段：
+Windows：在仓库目录中执行部署脚本重新输出配置片段：
 
 ```powershell
 .\scripts\deploy.ps1 -Action print-config
