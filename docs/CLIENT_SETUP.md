@@ -40,7 +40,7 @@ bash scripts/deploy.sh install
 - 程序：`~/.local/opt/sui-mcp/app`
 - 启动命令：`~/.local/bin/sui-mcp`
 - Master 配置：`~/.config/sui-mcp/masters.json`（遵循 `XDG_CONFIG_HOME`）
-- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG` 调整路径。
+- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR` 和 `SUI_MCP_CONFIG` 调整安装/配置路径。
 
 ### Windows 10/11
 
