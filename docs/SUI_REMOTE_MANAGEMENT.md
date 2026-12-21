@@ -135,10 +135,13 @@ S-UI
 现有关系保持不变：
 
 ```text
+Master 本地 BrokerClient（共享的调用入口）
+
 VPS（serverId）
   └── MyRoom
        └── VpsData
-            └── BrokerClient（子控连接）
+            ├── online 状态
+            └── Agent 的 Broker endpoint 标识（待补充为非数据库字段）
 
 Node（总控节点）
   ├── serverId
@@ -156,9 +159,9 @@ Node（总控节点）
 1. 根据 `uniqueId` 找到现有 Node。
 2. 从 Node 读取 `serverId`。
 3. 通过 `MyRoomService.getRoomByServerId(serverId)` 找到 VPS 房间。
-4. 从房间的 `VpsData` 取得当前 BrokerClient。
-5. 检查房间、VpsData、BrokerClient 和子控在线状态。
-6. 将管理请求发送到该 VPS 对应的子控。
+4. 从房间的 `VpsData` 读取在线状态及该 Agent 注册时的 Broker endpoint 标识（当前尚未保存该标识，需从 `BrokerClientModuleMessage` 捕获并存入非数据库字段）。
+5. 从 Master 逻辑服启动器持有的本地 BrokerClient 取得 `InvokeModuleContext`。
+6. 将 endpoint 标识写入 IoGame 支持的定向路由元数据，再发起请求/响应调用。
 
 对入站资源，若 API 使用 `serverId`，入站 ID 作为 S-UI 资源 ID；不要把 S-UI 入站 ID 与 Master Node 的数据库 ID 混淆。
 
@@ -368,7 +371,7 @@ Master 是管理 API 的唯一公开入口和 Broker 转发中间层。
 2. 通过现有管理员 JWT 和权限机制保护接口。
 3. 校验 `serverId`、资源 ID、操作类型及请求体。
 4. 通过既有房间服务定位 VPS。
-5. 获取当前 `VpsData.client` 并确认连接状态。
+5. 检查 `VpsData.online`，并读取该 VPS 对应 Agent 的 Broker endpoint 标识；使用 Master 本地 BrokerClient 的 `InvokeModuleContext` 发起调用。
 6. 使用核实后的 IoGame request/response 能力向 Agent 转发请求。
 7. 对等待超时、离线、业务错误和 Agent 响应进行统一映射。
 8. 将结构化 JSON 响应返回 MCP。
@@ -721,6 +724,7 @@ IoGame 的 `HeadMetadata` API 文档描述了：
 3. `BrokerClient.getInvokeModuleContext().invokeModuleMessage(requestMessage)` 是否尊重该目标字段。
 4. 多个相同 tag 的 Agent 同时在线时，是否只会命中指定实例。
 5. 指定 Agent 离线时，是否返回可识别错误，而不是落到同 tag 的其他 Agent。
+6. Agent 当前 `BrokerClientBuilder` 没有显式设置 `.id(...)`；需要确认框架自动生成的模块 ID 是否稳定且能被 Master 捕获。若不稳定，应在 Agent 注册时显式设置唯一 ID（可由现有 `pid/serverId` 派生），并在 Master 的 `onlineLogic` 中保存对应 endpoint ID/hash。该字段只需作为 `VpsData` 的非数据库运行时状态，不要求新增数据库表或关系。
 
 在以上五点验证前，禁止用普通 `userId`、固定 tag 或随机同类路由来代替目标 VPS 寻址。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
