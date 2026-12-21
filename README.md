@@ -37,7 +37,7 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 
 ## 当前状态
 
-已完成 TypeScript / Node.js 工程、Master 注册表、管理员认证、Windows/Linux 系统密钥库、安全凭证录入命令、OpenAPI Schema 转换、参数序列化、HTTP 请求构建和动态 MCP Tool 注册基础链路。已对照 Master Controller 静态路由清单补齐暂缓/未实现接口排除及部分高风险确认规则。文件上传、下载和预览不属于本项目功能范围，相关接口会保持 unsupported，不注册为 MCP Tool；项目尚未经过构建、测试或实机部署验证。
+已完成 TypeScript / Node.js 工程、Master 注册表、管理员认证、Windows/Linux 系统密钥库、安全凭证录入命令、OpenAPI Schema 转换、参数序列化、HTTP 请求构建和动态 MCP Tool 注册基础链路。已对照 Master Controller 静态路由清单补齐暂缓/未实现接口排除及部分高风险确认规则。文件上传、下载和预览不属于本项目功能范围，相关接口会保持 unsupported，不注册为 MCP Tool；项目尚未经过构建、测试或实机部署验证。\n\nS-UI 远程管理代码已在 `sui-core`、`sui-agent` 和 `sui-master` 对应目标分支提交：MCP 通过 Master OpenAPI 动态发现查询/执行工具，写操作要求用户确认。当前代码已完成静态回读，但尚未进行 Maven 构建、真实 Master OpenAPI 扫描、Broker/S-UI 实机联调或 MCP 端到端验证；详见 [S-UI 远程管理实施记录](docs/SUI_REMOTE_MANAGEMENT.md)。
 
 ## 技术基线
 
