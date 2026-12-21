@@ -3,10 +3,10 @@ name: MCP CI
 on:
   push:
     branches:
-      - feature/mcp-completion
+      - main
   pull_request:
     branches:
-      - feature/mcp-completion
+      - main
 
 permissions:
   contents: read
