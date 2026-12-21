@@ -801,7 +801,7 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 1. 实际 21.34 依赖运行时是否按上述源码路径处理 endpoint 元数据。
 2. 多个相同 tag Agent 在线时，endpoint hash 是否只命中指定实例。
 3. Agent 离线、Broker 断连和请求超时时的返回码/异常表现。
-4. `BrokerClientItem` 的 `timeoutMillis` 默认来自 `IoGameGlobalConfig.timeoutMillis`；Master 可通过 BrokerClientBuilder 的 `timeoutMillis(...)` 显式配置，但需确定本项目期望值。
+4. `BrokerClientItem` 的 `timeoutMillis` 默认来自 `IoGameGlobalConfig.timeoutMillis`；本轮 Master 已通过现有 BrokerClientBuilder 显式设置为 60 秒。
 目标寻址机制已由 21.34 源码确认：Master 将捕获的 endpoint hash 写入 `HeadMetadata.endPointClientId`，再调用 `invokeModuleMessage(requestMessage)`。但由于目标 endpoint 不存在时框架会回退随机 Agent，Agent 端的 `targetServerId` 二次校验是上线前置条件，不能省略。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
 对应的 IoGame 21.34 源码（固定到核查时的 commit，便于后续复核）：
