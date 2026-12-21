@@ -131,7 +131,7 @@ export class MasterHttpClient {
     };
     for (const [name, value] of Object.entries(customHeaders)) {
       if (!/^[!#$%&\x27*+.^_`|~0-9A-Za-z-]+$/.test(name)
-        || /^(authorization|proxy-authorization|cookie|host|content-type|accept|content-length|connection|transfer-encoding|te|upgrade|keep-alive|proxy-connection|trailer|origin|referer)$/i.test(name)
+        || /^(authorization|proxy-authorization|cookie|set-cookie|host|content-type|accept|content-length|connection|transfer-encoding|te|upgrade|keep-alive|proxy-connection|trailer|origin|referer|forwarded|x-forwarded-.+|x-real-ip|sec-.+)$/i.test(name)
         || value.length > 8192 || /[\u0000-\u001f\u007f]/.test(value)) {
         throw new Error("Master API 自定义请求头无效或包含受保护字段");
       }
