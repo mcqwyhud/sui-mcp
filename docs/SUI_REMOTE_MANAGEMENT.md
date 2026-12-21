@@ -109,7 +109,7 @@ S-UI
 - Agent 的 `agentTag` 当前是同类子控共用标签，`agentName` 和 `pid` 用于区分实例；Master 的 `BrokerClientEvent.onlineLogic` 从对端模块消息的 `ioGamePid` 读取现有 `serverId`。
 - IoGame 21.34 提供 `invokeModuleMessage` 同步请求/响应、async 和 future API；当前节点上报使用的 `invokeModuleVoidMessage` 是无响应通知。
 - 精确 endpoint 路由、`idHash` 获取、`HeadMetadata.setEndPointClientId` 和默认选择器回退行为已在 IoGame 21.34 源码中核实，详见第 17.4 节。
-- 请求/响应 DTO 或 Proto 的归属仓库及生成流程仍需核实。
+- 请求/响应 DTO/Proto 的归属已确定为 `sui-core`；具体 Protobuf order 与序列化兼容性在实现时复核。
 
 ### 3.3 sui-core
 
@@ -549,30 +549,21 @@ Master API 完成后：
 3. [已确认] Master 使用 `MasterLogicStartup` 显式扫描 Action 包；Agent 当前启动配置未显式扫描 Action 包。
 4. [已完成源码核对] `HeadMetadata.setEndPointClientId(int)`、Agent `idHash` 和内部 Broker endpoint 选择器均已在 IoGame 21.34 源码中确认。
 5. [已确认风险] endpoint 不存在时默认选择器可能回退同 tag 随机实例；必须加 Agent `targetServerId` 校验。
-6. [待完成] 验证 21.34 的错误响应、超时及离线行为，并明确 DTO/Proto 的归属仓库及生成流程。
-7. 形成最小请求/响应协议并明确异常语义。
+6. [待完成] 验证 21.34 的错误响应、超时及离线行为。
+7. 在已核实的 `sui-core` 协议约定下确定 Protobuf order，并形成最小请求/响应契约。
 
 **阶段 A 未完成，不开始编写跨服请求转发代码。**
 
 ### 阶段 B：共享协议与 Agent 管理命令
 
 1. 在 `sui-core` 增加独立的管理模块号、命令和 request/response DTO。
-2. 明确三个项目使用同一版 `sui-core` 工件，按当前发布/本地安装流程同步依赖。
+2. 确保 Master 与 Agent 使用同一版 `sui-core` 工件，按当前发布/本地安装流程同步依赖。
 3. 在 Agent 的 `AgentLogicStartup` 中显式扫描新增管理 Action 包。
 4. 实现有限操作分发、目标 serverId 校验和参数校验。
 5. 复用 SuiManager 的入站、出站、路由操作。
 6. 实现结构化成功/失败响应。
 7. 完成入站写操作后的完整节点同步。
 8. 静态检查所有操作映射和异常路径。
-
-### 阶段 B（原 Agent 管理命令）
-
-1. 注册 Agent 管理请求入口。
-2. 实现有限操作分发和参数校验。
-3. 复用 SuiManager 的入站、出站、路由操作。
-4. 实现结构化成功/失败响应。
-5. 完成入站写操作后的完整节点同步。
-6. 静态检查所有操作映射和异常路径。
 
 ### 阶段 C：Master 转发与 HTTP API
 
@@ -668,7 +659,7 @@ Master API 完成后：
 | --- | --- | --- |
 | Broker 请求/响应 API | 已确认 `invokeModuleMessage` / async / future | 精确目标路由已由 21.34 源码确认；错误/超时行为仍需验证 |
 | Agent Action 注册位置 | 已定位启动类；当前未显式扫描 Action 包 | 新增 Action 时必须明确注册扫描包并验证启动后可调用 |
-| 请求/响应 DTO 或 Proto 归属 | 待核实 | 与现有 sui-core/协议生成方式统一 |
+| 请求/响应 DTO 或 Proto 归属 | 已确定放在 `sui-core` | 按现有 JProtobuf 规范增加独立管理消息，不改动 NodeProto |
 | Broker 超时及取消 | 待核实 | 确认 21.34 的超时、取消和断线语义 |
 | SuiManager 具体方法签名 | 已确认存在核心能力，签名需实施时逐项复核 | 按真实源码映射，不猜测参数 |
 | 入站同步失败补偿 | 需设计 | 区分配置保存成功和 Node 同步失败 |
@@ -694,14 +685,14 @@ MCP
 
 - 总控节点仍然是子控入站在 Master 中的节点表示。
 - VPS 仍然是实际服务器及 Agent 的运行位置。
-- Master 使用现有 Node 的 `uniqueId`/`serverId`、Room、VpsData 和 BrokerClient 定位目标子控。
+- Master 使用现有 Node 的 `uniqueId`/`serverId`、Room、VpsData 定位 VPS，并使用 Master 本地 BrokerClient + `VpsData.brokerEndpointId` 定向请求 Agent。
 - Agent 复用现有 SuiManager 完成 S-UI 操作。
 - 入站写操作完成后，Agent 重新上报完整入站列表，确保 Master Node 列表不会因部分同步而丢失其他节点。
 - 出站和路由操作不触发节点列表同步。
 - MCP 继续通过 Master OpenAPI 自动发现接口，不复制业务实现。
 - 不新增数据库，不重构 Node/VPS 关系，不让 S-UI 管理 API 暴露公网。
 
-**首个技术关口是核实 IoGame Broker 的请求/响应机制。** 这一点确认后，Agent 与 Master 的实现路径就可以按上述分工推进。
+**首个技术关口已经通过源码核查：IoGame 21.34 支持请求/响应及 endpoint 定向。** 当前剩余前置工作是验证超时/离线错误语义，并落实 Agent 端目标 VPS 二次校验。
 
 
 ## 17. 阶段 A 源码核查补充（2026-12-21）
