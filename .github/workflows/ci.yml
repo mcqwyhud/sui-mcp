@@ -1,0 +1,37 @@
+name: MCP CI
+
+on:
+  push:
+    branches:
+      - feature/mcp-completion
+  pull_request:
+    branches:
+      - feature/mcp-completion
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Node.js ${{ matrix.node }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [24]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Resolve dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type check
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
