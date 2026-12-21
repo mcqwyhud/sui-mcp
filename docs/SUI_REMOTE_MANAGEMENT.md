@@ -2,7 +2,7 @@
 
 > 状态：代码实现已提交；构建、部署与实机联调待完成
 >
-> 本文定义 `sui-mcp`、`sui-master`、`sui-agent`、`sui-core` 四个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力、实施顺序和验收标准。本文不是实现完成声明。凡标注“待核实”的内容，必须先检查对应仓库当前源码和 IoGame/Broker 实际 API，再确定最终实现。本文后续补充记录了阶段 A 的源码核查结果；其中“请求/响应 API 存在”已确认，但“按 serverId 精确寻址某一 Agent”仍是编码前置条件。
+> 本文记录 `sui-mcp`、`sui-master`、`sui-agent`、`sui-core` 四个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力及实施结果。代码已提交并完成静态回读；构建、部署和真实 Broker/S-UI 联调仍需执行。凡标注“待验证”的内容均属于运行验证，不应误认为已实测。
 
 ## 1. 背景与目标
 
@@ -157,7 +157,7 @@ VPS（serverId）
   └── MyRoom
        └── VpsData
             ├── online 状态
-            └── Agent 的 Broker endpoint 标识（待补充为非数据库字段）
+            └── Agent 的 Broker endpoint 标识（已新增为非数据库字段 brokerEndpointId）
 
 Node（总控节点）
   ├── serverId
@@ -175,7 +175,7 @@ Node（总控节点）
 1. 根据 `uniqueId` 找到现有 Node。
 2. 从 Node 读取 `serverId`。
 3. 通过 `MyRoomService.getRoomByServerId(serverId)` 找到 VPS 房间。
-4. 从房间的 `VpsData` 读取在线状态及该 Agent 注册时的 Broker endpoint 标识（当前尚未保存该标识，需从 `BrokerClientModuleMessage` 捕获并存入非数据库字段）。
+4. 从房间的 `VpsData` 读取在线状态及该 Agent 注册时的 Broker endpoint 标识（已由 BrokerClientEvent.onlineLogic 捕获并保存到非数据库字段 brokerEndpointId）。
 5. 从 Master 逻辑服启动器持有的本地 BrokerClient 取得 `InvokeModuleContext`。
 6. 将 endpoint 标识写入 IoGame 支持的定向路由元数据，再发起请求/响应调用。
 
@@ -232,7 +232,7 @@ requestMessage.getHeadMetadata().setEndPointClientId(
 ResponseMessage response = context.invokeModuleMessage(requestMessage);
 ```
 
-其中 `CmdModule.suiManageCmd`、`SuiManageCmd.execute`、`SuiManageRequest`、`VpsData.getBrokerEndpointId()` 是设计中的新增名称；落地时必须与最终共享协议和字段命名一致。若现有 `VpsData` 尚未保存 endpoint 标识，应在 Agent 上线事件中记录远端 `idHash`，而不是从 `VpsData.client` 推断远端连接。
+`CmdModule.suiManageCmd`、`SuiManageCmd.execute`、`SuiManageRequest` 和 `VpsData.getBrokerEndpointId()` 已按本轮实现落地。Master 从上线事件的远端 `idHash` 保存 endpoint 标识，不从 `VpsData.client` 推断远端连接。
 
 管理请求需要明确具备：
 
@@ -521,7 +521,7 @@ Master API 完成后：
 
 预计涉及：
 
-- 现有 IoGame Action/逻辑服注册位置：增加管理请求入口（准确路径待核实）。
+- Agent Action 注册：已在 `AgentLogicStartup.createBarSkeleton()` 显式扫描 `SuiManageAction`。
 - 管理请求/响应 DTO 或 Proto 定义：按现有协议规范扩展。
 - 管理命令分发器/校验逻辑：将有限 operation 映射到 SuiManager。
 - `SuiManager.java`：原则上复用现有方法；只有缺少明确能力时才做小范围补充。
@@ -916,7 +916,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 
 **重要限制：** 当前核查到的 `invokeModuleMessage` 封装把 RemotingException 和 InterruptedException 合并成同一种系统错误响应。仅靠该 API 的上层 ResponseMessage，不能可靠区分超时与连接不可用。实施时第一版应将其统一映射为 `BROKER_TRANSPORT_ERROR`，不要伪造精确的 `BROKER_TIMEOUT`。若产品必须向 MCP 精确报告超时，需要在 Master 中实现并验证一层能够保留底层异常类型的调用封装；同时要处理线程中断并恢复中断标记，不能简单吞掉 InterruptedException。
 
-超时后禁止自动重试新增/删除等非幂等写操作，因为 Agent 可能已经完成写入，只是响应未能返回。应返回“结果未知/请求超时待核实”语义，并让调用方先查询资源状态再决定后续动作。
+超时后禁止自动重试新增/删除等非幂等写操作，因为 Agent 可能已经完成写入，只是响应未能返回。应返回“请求超时，执行结果未知”语义，并让调用方先查询资源状态再决定后续动作。
 
 
 ## 18. 已提交实现与验证边界
