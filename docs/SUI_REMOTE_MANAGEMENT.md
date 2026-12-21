@@ -1,0 +1,656 @@
+# S-UI 远程管理实施设计
+
+> 状态：Implementation Plan（实施设计草案）
+>
+> 本文定义 `sui-mcp`、`sui-master`、`sui-agent` 三个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力、实施顺序和验收标准。本文不是实现完成声明。凡标注“待核实”的内容，必须先检查对应仓库当前源码和 IoGame/Broker 实际 API，再确定最终实现。
+
+## 1. 背景与目标
+
+当前 MCP 已具备连接 Sui Master、使用管理员账号认证、读取 Master OpenAPI 并动态生成 MCP Tools 的基础能力。本次扩展的目标，是让 AI 在既有 Master 权限约束下，能够管理各 VPS 上 S-UI 的入站、出站和路由配置。
+
+目标请求链路：
+
+```text
+AI 客户端
+   │ MCP tools/call
+   ▼
+sui-mcp
+   │ HTTPS + Master 管理员 JWT
+   ▼
+sui-master（权限校验、目标定位、请求转发）
+   │ IoGame Broker（逻辑服之间请求/响应）
+   ▼
+sui-agent（目标 VPS 上的子控）
+   │ 本机 S-UI API v2
+   ▼
+S-UI
+```
+
+关键原则：
+
+1. **总控负责管理入口和权限边界。** MCP 只调用 Master HTTP API；不直接连接 VPS，也不保存每台 VPS 的 S-UI Token。
+2. **子控负责 S-UI 业务操作。** S-UI API v2 的调用、配置转换、保存和结果判断均在对应 VPS 的 Agent 内完成。
+3. **复用现有节点与房间关系。** 不重构现有 Node/VPS 关系，不引入第二套节点映射，不新增数据库表来保存 S-UI 管理连接。
+4. **复用现有 SuiManager。** 不把 S-UI 操作逻辑搬到 Master，也不在 MCP 中重写 S-UI 业务逻辑。
+5. **使用同步请求/响应语义。** MCP 调用需要得到目标子控的真实处理结果，不能把现有单向节点上报消息误当作管理请求。
+6. **权限由 Master 最终裁决。** MCP 工具可见性不代表有权操作；所有管理 API 都必须经过 Master 现有管理员认证和权限检查。
+7. **诚实表达执行结果。** S-UI 配置保存成功、配置应用成功、sing-box 实际运行成功是不同状态，不得混为一谈。
+
+## 2. 非目标
+
+本次不做以下工作：
+
+- 不改变总控 Node 与 VPS 的既有数据模型和关联方式。
+- 不增加一套独立的 S-UI 节点、VPS 或连接数据库。
+- 不让 MCP 直接访问子控、Broker 或 VPS 的公网管理端口。
+- 不让 Master 直接持有各 VPS 的 S-UI API URL、Token 或登录凭证。
+- 不把 S-UI API v2 的实现复制到 Master。
+- 不用 Node 的新增、删除或编辑接口代替 S-UI 入站管理。
+- 不重写已经存在的入站、出站、路由核心操作。
+- 不在本阶段增加 MCP 专用的 S-UI 业务适配层；优先由 Master OpenAPI 自动发现新 API。
+- 不在未核实 Broker API 前假设某个 IoGame 方法、消息类型或回调机制存在。
+
+## 3. 现有架构与复用点
+
+以下是前期源码检查已确认的基础事实。实施时仍应以目标分支最新源码为准。
+
+### 3.1 sui-master
+
+目标仓库：`mcqwyhud/sui-master`
+
+目标分支：`feature/ai-integration-foundation`
+
+已确认的基础设施：
+
+- `NodeAction` 当前处理 `regNode` 和 `changeNode` 节点上报。
+- `NodeAction.regNodeMsg(NodeProto, FlowContext)` 根据 `proto.getServerID()` 调用 `MyRoomService.me().getRoomByServerId()`，取得对应房间和 `VpsData`，再交给 `NodeManager.handleNodeSync`。
+- `changeNode` 走相同的节点同步处理路径。
+- `NodeManager.handleNodeSync` 根据收到的 `NodeProto.nodeList` 构造节点集合，并通过 `setNodes(protoNodes)` 全量替换节点列表。
+- `VpsData` 中存在非数据库字段 `BrokerClient client`，子控连接时会绑定该连接。
+- `MyRoomService.getRoomByServerId(serverId)` 已存在。
+- Node 的 `uniqueId` 现有格式为 `serverId + "$" + inbound.getId()`。
+- `Node.serverId` 用于定位所属 VPS。
+- Master 已有 API-only OpenAPI、JWT Bearer 认证及权限拦截基础。
+
+重要约束：
+
+- `VpsData.client` 字段存在，不等于已经确认 BrokerClient 支持所需的主动请求/响应调用。必须核实 IoGame Broker 的实际请求、响应、超时、关联 ID、错误回传和线程模型。
+- 现有节点上报是单向消息，不能直接当作管理请求使用。
+- `NodeController` 的节点 CRUD 是管理总控节点数据，不是操作 VPS 上 S-UI 入站的接口。
+
+### 3.2 sui-agent
+
+目标仓库：`mcqwyhud/sui-agent`
+
+目标分支：`master`
+
+已确认的基础设施：
+
+- `src/main/java/com/mcqwy/agent/util/SuiManager.java` 已实现 S-UI 入站、出站和路由的核心管理操作。
+- 路由操作包含 `addRouteRule`、`editRouteRule`、`deleteRouteRule`、`moveRouteRule`。
+- 路由写入采用读取完整配置及 configStamp，再保存完整配置的方式，保留 route 以外的配置字段。
+- 无法取得 configStamp 时拒绝写入，以降低并发覆盖配置的风险。
+- `src/main/java/com/mcqwy/agent/util/Tooll.java` 中的 `sendNodeMsg()` 从 `Tooll.getSuiDataHolder().getInbounds()` 读取入站，构造 `NodeProto` 并通过现有节点命令上报总控。
+
+实现要求：
+
+- 新增管理命令入口应调用现有 `SuiManager`，避免复制其内部逻辑。
+- 入站写操作完成后必须重新读取完整入站列表，再通过现有节点同步机制上报总控。
+- 出站和路由修改不触发节点列表重新上报。
+- 子控必须返回可区分的成功、失败和应用状态，不能仅返回“已收到命令”。
+
+待核实：
+
+- Agent 现有 IoGame 逻辑服启动入口、Action 注册/扫描机制和消息处理约定。
+- 当前 Broker 消息如何从 Master 路由到指定 Agent。
+- 是否存在可复用的请求-响应模式、Future/Promise 或关联消息机制。
+- 新增 Action 的准确包路径、注册方式和 DTO/Proto 生成流程。
+
+### 3.3 sui-mcp
+
+目标仓库：`mcqwyhud/sui-mcp`
+
+目标分支：`main`
+
+已存在的能力：
+
+- Master 注册表与多 Master 隔离。
+- AI 专用管理员账号认证和 JWT 管理。
+- OpenAPI 文档加载、operation 扫描、输入 Schema 转换。
+- 动态生成带 Master 命名空间的 MCP Tools。
+- 通用 HTTP 请求执行和错误映射。
+- 高影响操作确认及能力诊断。
+- Linux Bash 与 Windows PowerShell 部署脚本。
+
+因此，原则上 MCP 不需要增加 S-UI 专用工具实现。Master 新增并正确暴露的 JSON HTTP API，应由现有 OpenAPI 动态工具发现流程接入。
+
+## 4. 目标定位模型
+
+### 4.1 现有关系
+
+现有关系保持不变：
+
+```text
+VPS（serverId）
+  └── MyRoom
+       └── VpsData
+            └── BrokerClient（子控连接）
+
+Node（总控节点）
+  ├── serverId
+  └── uniqueId = serverId + "$" + inboundId
+```
+
+这里的“总控节点”对应子控从本机 S-UI 读取到的一个入站；它不是一台 VPS。一个 VPS 房间中可以存在多个 Node。
+
+### 4.2 目标解析
+
+建议 Master 对外管理 API 以 `serverId` 作为 S-UI 实例的主要定位参数，因为实际管理目标是一台 VPS 上的一个 S-UI 实例。
+
+如果调用方从现有 Node 出发，也可以通过 `nodeUniqueId` 解析：
+
+1. 根据 `uniqueId` 找到现有 Node。
+2. 从 Node 读取 `serverId`。
+3. 通过 `MyRoomService.getRoomByServerId(serverId)` 找到 VPS 房间。
+4. 从房间的 `VpsData` 取得当前 BrokerClient。
+5. 检查房间、VpsData、BrokerClient 和子控在线状态。
+6. 将管理请求发送到该 VPS 对应的子控。
+
+对入站资源，若 API 使用 `serverId`，入站 ID 作为 S-UI 资源 ID；不要把 S-UI 入站 ID 与 Master Node 的数据库 ID 混淆。
+
+是否同时提供 Node 定位入口，应根据现有 API 风格确定。避免为同一操作同时维护两套重复 Controller/Service 实现。可以由 Service 内部提供统一解析函数。
+
+## 5. 请求与响应链路
+
+### 5.1 请求步骤
+
+1. AI 客户端调用 MCP 动态生成的 Master Tool。
+2. MCP 使用该 Master 对应的管理员 JWT 调用 Master HTTP API。
+3. Master 完成 JWT 认证、权限校验、参数校验。
+4. Master 解析目标 `serverId`，定位房间及其 BrokerClient。
+5. Master 检查目标 VPS/子控连接是否可用。
+6. Master 构造管理请求消息，并通过已核实的 Broker 请求-响应机制发给目标 Agent。
+7. Agent 的管理 Action 校验操作类型及参数，调用 `SuiManager`。
+8. Agent 将真实执行结果封装成响应消息返回。
+9. Master 将子控响应映射为稳定的 HTTP JSON 响应。
+10. MCP 将 HTTP 响应返回给 AI 客户端。
+
+### 5.2 必须是请求/响应
+
+现有节点上报流程使用单向消息调用，适用于子控主动通知 Master，不适用于 MCP 发起的管理操作。
+
+管理请求需要明确具备：
+
+- 请求与响应的关联能力。
+- 指定目标 VPS/子控。
+- 有限且可配置的等待超时。
+- 子控离线或请求无法投递时的明确错误。
+- 子控业务异常能回传 Master。
+- Master 断开、请求超时、响应丢失时不会被误报为成功。
+- 并发请求之间不会串响应。
+
+不得仅因 `VpsData.client` 字段存在，就直接假设可以调用某个未核实的方法完成以上行为。
+
+### 5.3 Broker 核验任务（实现前置条件）
+
+在编写 Broker 转发代码之前，必须在 Master 和 Agent 两端检查：
+
+1. 当前 IoGame 版本及 BrokerClient 的实际 API。
+2. 逻辑服向另一个逻辑服发起请求的正式方式。
+3. 请求消息与响应消息的协议约定。
+4. 响应是否通过请求 ID 或框架内置关联机制匹配。
+5. 超时如何配置、取消和回收。
+6. Agent 不在线、Action 不存在、处理异常时的错误传播方式。
+7. 请求与响应 DTO/Proto 的序列化约定。
+8. Action 注册、模块路由和目标逻辑服寻址规则。
+9. 请求处理是否运行在受限线程中，以及 S-UI HTTP 操作是否需要异步执行。
+10. Broker 断连或重连时，正在等待的请求如何结束。
+
+核实结果应先写入代码实现说明或更新本文，再开始编码。若当前框架没有合适的 request/response 能力，应设计一个符合现有 IoGame 机制的消息方案，而不是用单向上报伪装同步调用。
+
+## 6. 跨仓库消息协议设计
+
+以下仅为逻辑协议草案，最终字段类型、命名、包结构及序列化方式必须与当前 `sui-core`/IoGame 协议规范对齐。
+
+### 6.1 请求
+
+建议抽象为一个通用管理请求，而不是每种 S-UI 操作都单独建立一套 Broker 路由：
+
+| 字段 | 语义 |
+| --- | --- |
+| requestId | 请求关联标识；若框架已内置关联 ID，优先复用 |
+| operation | 具体操作标识 |
+| resource | 资源类型，例如 inbound、outbound、route |
+| resourceId | 目标资源 ID；创建操作可为空 |
+| payload | 操作参数或完整配置对象 |
+| options | 可选执行选项，例如预期版本/配置标识 |
+
+约束：
+
+- `operation` 使用有限枚举或明确白名单，不允许 Agent 将任意字符串反射调用 Java 方法。
+- `payload` 必须按操作类型解析为明确 DTO，不能直接把任意 JSON 映射到任意 S-UI 配置类。
+- 目标 VPS 应由 Master 根据 Broker 路由确定，不允许请求体自行指定其他 VPS。
+- 不得在请求日志中输出 S-UI Token 或敏感配置字段。
+
+### 6.2 响应
+
+建议逻辑字段：
+
+| 字段 | 语义 |
+| --- | --- |
+| requestId | 对应请求的关联标识 |
+| success | 业务操作是否成功 |
+| code | 稳定的结果/错误代码 |
+| message | 面向调用方的简明说明 |
+| data | 查询结果或操作结果 |
+| configSaved | 是否已保存到 S-UI |
+| applied | 是否确认已应用配置；未知时必须能表达未知 |
+| warnings | 不影响主结果但需要说明的警告 |
+
+最终响应模型应遵循现有协议风格。若现有 DTO 不适合承载以上状态，可调整字段，但必须保留“保存”和“应用”状态的区分。
+
+### 6.3 错误代码建议
+
+| 错误类型 | 含义 |
+| --- | --- |
+| TARGET_NOT_FOUND | 找不到目标 VPS/房间 |
+| AGENT_OFFLINE | 子控未连接或连接不可用 |
+| BROKER_UNAVAILABLE | Broker 请求无法发送 |
+| BROKER_TIMEOUT | 等待子控响应超时 |
+| UNSUPPORTED_OPERATION | 子控不支持该操作 |
+| INVALID_ARGUMENT | 请求参数不合法 |
+| RESOURCE_NOT_FOUND | S-UI 资源不存在 |
+| CONFIG_CONFLICT | 配置版本冲突或 configStamp 失效 |
+| SUI_API_ERROR | S-UI API 返回错误 |
+| AGENT_INTERNAL_ERROR | 子控内部执行异常 |
+
+HTTP 状态码与业务错误码的映射由 Master 统一定义。不要把所有子控错误都映射成 HTTP 200，也不要把业务失败包装为成功响应。
+
+## 7. S-UI 管理能力范围
+
+管理 API 应按资源组织，命名遵循 Master 现有 Controller/API 约定。下面列的是能力要求，不是已经存在的接口路径。
+
+### 7.1 入站（Inbound）
+
+| 能力 | 说明 |
+| --- | --- |
+| 查询列表 | 获取目标 S-UI 的完整入站列表 |
+| 查询详情 | 按 S-UI 入站 ID 获取配置 |
+| 新增 | 新建入站 |
+| 编辑 | 修改指定入站 |
+| 删除 | 删除指定入站 |
+
+注意：
+
+- 入站是总控 Node 的数据来源之一。
+- 新增、编辑、删除完成后，Agent 必须重新获取完整入站列表。
+- Agent 应调用现有节点同步路径，将完整列表上报 Master。
+- 不得只上报新增/修改的那一条入站，因为 Master 的 `handleNodeSync` 会全量替换节点集合。
+- 节点同步失败时，S-UI 写操作可能已经成功。响应必须区分 S-UI 操作结果与节点同步结果，避免用户误以为配置没有保存或节点数据已同步。
+
+### 7.2 出站（Outbound）
+
+| 能力 | 说明 |
+| --- | --- |
+| 查询列表 | 获取完整出站列表 |
+| 查询详情 | 按出站 ID 获取配置 |
+| 新增 | 新建出站 |
+| 编辑 | 修改指定出站 |
+| 删除 | 删除指定出站 |
+
+出站操作不改变现有 Node 列表，不触发节点全量上报。
+
+### 7.3 路由（Route）
+
+| 能力 | 说明 |
+| --- | --- |
+| 查询 | 获取完整路由配置或规则列表 |
+| 全量替换 | 在校验配置版本后保存完整路由配置 |
+| 新增规则 | 添加一条规则 |
+| 编辑规则 | 修改指定规则 |
+| 删除规则 | 删除指定规则 |
+| 移动规则 | 调整规则顺序 |
+
+路由操作优先复用 `SuiManager` 现有方法。继续保持读取完整配置和 configStamp 后再保存的保护策略；缺少 configStamp 时应拒绝写入，不得静默退化为无版本保护的覆盖。
+
+路由更新必须保留非 route 配置字段。对于移动规则等操作，应明确使用稳定规则定位方式，避免仅依赖可能变化的数组下标。
+
+## 8. Agent 实施设计
+
+Agent 是 S-UI API v2 的唯一实际调用方。
+
+预期新增职责：
+
+1. 在现有 IoGame 逻辑服中注册管理请求处理入口。
+2. 解析并校验管理请求 DTO。
+3. 根据资源与操作映射到现有 `SuiManager`。
+4. 捕获 S-UI API 错误、参数错误和执行异常。
+5. 生成结构化响应。
+6. 对入站写操作，在 S-UI 操作后重新读取完整入站列表，并通过既有节点同步机制上报 Master。
+7. 对出站和路由操作不触发 Node 同步。
+
+建议内部划分：
+
+- Broker Action/Handler：负责接收消息和响应。
+- Request Dispatcher：负责有限操作枚举到 SuiManager 方法的映射。
+- DTO/Validator：负责按操作校验参数。
+- SuiManager：继续负责实际 S-UI API v2 操作。
+- Inbound Sync：负责完整入站列表刷新及现有节点上报。
+
+这是职责划分建议，不要求为了分层而增加大量类。应遵循 Agent 当前项目结构与 Action 风格，避免无必要的框架式重构。
+
+### 8.1 入站同步顺序
+
+入站新增/编辑/删除建议按以下顺序执行：
+
+1. 校验请求。
+2. 调用 S-UI API 执行写操作。
+3. 确认 S-UI API 返回结果。
+4. 重新获取完整入站列表。
+5. 构造现有 NodeProto/节点同步数据。
+6. 通过现有 `changeNode` 同步入口上报 Master。
+7. 返回管理操作结果，并包含节点同步状态。
+
+如果第 2 步失败，不进行节点同步。
+如果第 2 步成功而第 4-6 步失败，必须明确返回“入站配置已保存，但节点同步失败/待重试”，不能伪装成整个操作完全失败，也不能报告同步成功。
+
+是否需要自动重试节点同步，应在确认现有节点同步幂等性后决定。不得引入可能重复创建节点的盲目重试。
+
+## 9. Master 实施设计
+
+Master 是管理 API 的唯一公开入口和 Broker 转发中间层。
+
+预期职责：
+
+1. 暴露统一的 S-UI 管理 HTTP API。
+2. 通过现有管理员 JWT 和权限机制保护接口。
+3. 校验 `serverId`、资源 ID、操作类型及请求体。
+4. 通过既有房间服务定位 VPS。
+5. 获取当前 `VpsData.client` 并确认连接状态。
+6. 使用核实后的 IoGame request/response 能力向 Agent 转发请求。
+7. 对等待超时、离线、业务错误和 Agent 响应进行统一映射。
+8. 将结构化 JSON 响应返回 MCP。
+
+建议服务层将“定位目标子控”和“Broker 请求/响应”封装为可复用能力，避免每个 Controller 方法重复操作房间、VpsData 和 BrokerClient。
+
+不要让 Controller 直接承担 Broker 协议细节。也不要把 S-UI API 的业务实现放进 Master。
+
+### 9.1 API 组织建议
+
+可按资源组织为 Inbound、Outbound、Route 管理接口，也可按项目现有 API 风格采用统一的 S-UI 管理 Controller。最终以现有 Master 路由和权限命名规范为准。
+
+建议 API 必须具备：
+
+- 明确的目标 VPS 参数。
+- 明确的资源 ID。
+- 清晰的请求 DTO 和响应 DTO。
+- OpenAPI operationId、summary、description。
+- 适当的请求体约束。
+- 明确的权限声明/资源名称。
+- 统一异常映射。
+
+不要为每个 Agent Broker 消息建立一条对外 HTTP API；HTTP API 关注业务资源，Broker 内部协议关注转发。
+
+### 9.2 权限
+
+- 复用 Master 现有管理员权限体系。
+- 每个业务 Handler 必须按项目既有方式声明权限/资源。
+- 不能因新增 Controller 而绕过 PermissionInterceptor。
+- 不要把 MCP 是否展示 Tool 当作权限依据。
+- AI 管理员账号实际能否执行，由 Master 当前权限配置决定。
+- 对删除、全量替换等高影响写操作，MCP 现有确认策略应能识别；Master 仍需正常做权限和参数校验。
+
+## 10. MCP 接入原则
+
+MCP 不承担 S-UI 业务实现。
+
+Master API 完成后：
+
+1. 确认接口出现在 Master 的 `/v3/api-docs`。
+2. 确认 operationId、请求 Schema、响应结构正确。
+3. 确认权限声明符合 Master 当前规则。
+4. 通过现有 OpenAPI 扫描器检查接口是否被识别为 eligible。
+5. 若被跳过或 unsupported，先检查 Schema/媒体类型/筛选规则，不要第一时间添加手工工具。
+6. 使用 AI 管理员账号验证动态 Tool 是否出现。
+7. 分别验证有权限、无权限、参数错误、目标离线和子控执行失败。
+
+原则上不新增 S-UI 专用 MCP 文件或硬编码工具名。只有在现有 OpenAPI 通用适配器确实无法表达某种通用协议能力时，才评估适配器扩展，并说明其通用性。
+
+## 11. 安全、可靠性与一致性
+
+### 11.1 安全
+
+- S-UI Token/API 地址只保留在 Agent 本机配置或既有安全配置中。
+- Master 和 MCP 不接触 VPS 的 S-UI 凭证。
+- Broker 消息只承载完成操作所需的最小数据。
+- 所有写操作在 Agent 端再次校验资源与参数。
+- 不允许通过 operation 字符串任意调用类方法。
+- 日志不记录密码、Token、完整敏感配置或 Authorization。
+- 错误信息不能泄露堆栈、密钥或内部路径。
+- 目标 VPS 由 Master 解析确定，调用方不能在 payload 中覆盖目标路由。
+
+### 11.2 超时与离线
+
+- Master 对 Broker 请求设置有限超时。
+- 子控离线时应快速返回明确错误。
+- 超时后不能声称 S-UI 操作失败，因为请求可能已在 Agent 执行但响应未能返回。
+- 对超时的写请求，不应自动盲目重放；需要幂等设计或先查询实际状态。
+- Master 不得无限期占用 HTTP 请求线程或 Broker 请求关联资源。
+
+### 11.3 并发与配置冲突
+
+- 路由继续使用 configStamp/配置版本保护。
+- 对同一 VPS 的并发写操作，应评估 SuiManager 当前是否已串行化；若没有，增加适当的单实例操作锁或版本冲突保护。
+- 锁的粒度应以 VPS/S-UI 实例为单位，避免不同 VPS 互相阻塞。
+- 不得用 Master 内存锁代替 Agent 本机的 S-UI 配置并发保护，因为实际写入发生在 Agent。
+
+### 11.4 结果语义
+
+至少区分：
+
+- 请求是否已被 Master 接收。
+- Broker 是否成功投递/响应。
+- Agent 是否成功调用 S-UI API。
+- S-UI 配置是否保存。
+- 配置是否确认应用。
+- 入站节点列表是否同步回 Master。
+
+只有拿到相应证据才能报告对应阶段成功。若 S-UI API 仅确认保存，不能推断 sing-box 已经成功重启或新配置已生效。
+
+## 12. 预期改动范围
+
+以下是候选文件/模块范围。实际文件名应在实施前根据最新源码和现有项目规范核实，不能为了匹配本文而强行创建重复结构。
+
+### 12.1 sui-agent
+
+仓库：`mcqwyhud/sui-agent`，分支：`master`
+
+预计涉及：
+
+- 现有 IoGame Action/逻辑服注册位置：增加管理请求入口（准确路径待核实）。
+- 管理请求/响应 DTO 或 Proto 定义：按现有协议规范扩展。
+- 管理命令分发器/校验逻辑：将有限 operation 映射到 SuiManager。
+- `SuiManager.java`：原则上复用现有方法；只有缺少明确能力时才做小范围补充。
+- `Tooll.java` 或现有节点同步辅助逻辑：复用完整入站列表上报，不应复制一套节点同步机制。
+- Agent 部署脚本/配置：仅在新增运行配置确有必要时修改。
+
+### 12.2 sui-master
+
+仓库：`mcqwyhud/sui-master`，分支：`feature/ai-integration-foundation`
+
+预计涉及：
+
+- 现有 `NodeAction`/IoGame Broker 交互层：增加请求响应处理或可复用转发服务（准确方案待 Broker API 核验）。
+- 现有 `MyRoomService`、`MyRoom`、`VpsData`：优先复用，不重构节点/VPS关系。
+- 新增 S-UI 管理 Service：目标定位、在线检查、Broker 请求、结果转换。
+- 新增 S-UI 管理 Controller/DTO：公开 HTTP JSON API。
+- 权限声明/资源名称：按现有权限体系注册。
+- OpenAPI 注解/Schema：确保 MCP 可动态发现。
+- 对应 Vue 前端：本次若只新增供 MCP 调用的 API、不改变现有后台页面流程，则不需要新增 Vue 页面；若修改现有页面使用的 DTO 或 API 契约，必须检查并同步 Vue API 封装和页面。
+
+**禁止在该分支运行 Maven build、test、package 或 deploy。** 可做静态源码检查和文档/API 契约审查。
+
+### 12.3 sui-mcp
+
+仓库：`mcqwyhud/sui-mcp`，分支：`main`
+
+预计：
+
+- 以 OpenAPI 自动发现为主。
+- 验证动态 Tool Catalog 是否识别新增 API。
+- 只有发现通用适配器缺陷时才修改 MCP 代码。
+- 不增加 S-UI 专用业务逻辑。
+- 不改变已有 Master 认证或权限边界。
+
+## 13. 推荐实施顺序
+
+按依赖关系推进，避免先写 HTTP API 再发现 Broker 无法按预期请求响应。
+
+### 阶段 A：Broker 通信机制核实
+
+1. 检查 Master 与 Agent 当前 IoGame 版本和 Broker API。
+2. 找出逻辑服间请求/响应的现有范例。
+3. 确认 Action 注册、目标寻址、响应关联和超时机制。
+4. 确定 DTO/Proto 的归属仓库及生成流程。
+5. 形成最小请求/响应协议。
+6. 明确 Agent 离线、超时和异常语义。
+
+**阶段 A 未完成，不开始编写跨服请求转发代码。**
+
+### 阶段 B：Agent 管理命令
+
+1. 注册 Agent 管理请求入口。
+2. 实现有限操作分发和参数校验。
+3. 复用 SuiManager 的入站、出站、路由操作。
+4. 实现结构化成功/失败响应。
+5. 完成入站写操作后的完整节点同步。
+6. 静态检查所有操作映射和异常路径。
+
+### 阶段 C：Master 转发与 HTTP API
+
+1. 实现统一目标 VPS 定位。
+2. 实现 Broker 请求/响应封装。
+3. 实现超时、离线、错误码转换。
+4. 增加 S-UI 管理 Service 和 HTTP Controller。
+5. 声明权限并补齐 OpenAPI 文档。
+6. 检查 Node/VPS 既有模型未被改变。
+7. 检查现有 Vue 前端是否受到 API/DTO 改动影响。
+
+### 阶段 D：MCP 动态发现
+
+1. 检查 Master OpenAPI 文档。
+2. 检查 MCP operation 诊断。
+3. 验证工具名称、参数和描述。
+4. 验证管理员账号权限裁决。
+5. 修复通用 Schema/扫描问题，而不是复制 S-UI 业务逻辑。
+
+### 阶段 E：端到端验收
+
+按第 14 节执行测试和验收。
+
+## 14. 测试与验收标准
+
+### 14.1 Agent 单元/组件验证
+
+- 入站列表查询返回完整数据。
+- 入站新增、编辑、删除均调用对应 SuiManager 能力。
+- 每次入站写操作后重新读取完整入站列表并上报。
+- 出站新增、编辑、删除不触发节点列表同步。
+- 路由查询和规则增删改移调用现有 SuiManager 能力。
+- configStamp 缺失/冲突时拒绝路由写操作。
+- 非 route 配置字段在路由修改后保持不变。
+- 非法 operation、非法 payload 和未知资源 ID 返回明确错误。
+- S-UI API 异常不会导致 Agent 无响应或错误报告成功。
+
+### 14.2 Master 验证
+
+- 正确的 serverId 能定位正确房间及 VPS。
+- 不存在的 serverId 返回明确错误。
+- 子控离线时返回明确错误，不等待无期限。
+- 请求只能到达目标 VPS 的 Agent。
+- 并发请求响应不会串线。
+- Agent 业务错误能正确回传 HTTP 层。
+- Broker 超时不会被包装成操作成功。
+- 未授权账号得到 401/403，不能绕过 PermissionInterceptor。
+- 现有 Node/VPS 数据模型和普通节点同步流程保持兼容。
+
+### 14.3 MCP 验证
+
+- 新增 HTTP API 出现在 Master OpenAPI。
+- 动态扫描器将支持的接口注册为 Tools。
+- 工具输入参数与 OpenAPI Schema 一致。
+- 管理员 JWT 正常转发。
+- Master 403 被 MCP 保留为权限错误。
+- 高风险写操作触发既有确认策略。
+- MCP 不会将任意 URL 或目标 VPS 注入请求。
+- 不需要为每一个 S-UI 操作增加手工 MCP Tool。
+
+### 14.4 端到端场景
+
+至少覆盖：
+
+1. 选择 VPS A，查询其入站/出站/路由。
+2. 新增 VPS A 入站，验证 S-UI 配置和 Master Node 列表都更新。
+3. 修改 VPS A 入站，验证其他 Node 没有消失。
+4. 删除 VPS A 入站，验证完整节点列表正确同步。
+5. 修改 VPS A 出站，确认 VPS B 不受影响。
+6. 新增、编辑、删除和移动 VPS A 路由规则。
+7. VPS A 子控离线时调用管理接口。
+8. Broker 响应超时。
+9. Agent 返回 S-UI API 错误。
+10. 使用无权限管理员账号调用写接口。
+11. 两台 VPS 并发管理，确认目标隔离。
+12. 路由 configStamp 冲突，确认不会覆盖其他配置。
+
+### 14.5 部署验收
+
+- Agent 更新后管理 Action 正常注册。
+- Master 更新后 HTTP API 和 Broker 转发能力正常。
+- MCP 通过现有部署脚本更新后可自动发现新 API。
+- Linux 与 Windows 的 MCP 部署脚本保持可用。
+- 不要求额外数据库迁移。
+- 不需要开放 VPS 上 S-UI 管理 API 的公网端口。
+- 回滚 Master/Agent 后，原有节点上报、节点列表和现有 S-UI 管理行为不受破坏。
+
+静态源码检查、编译、自动化测试和实机联调必须分别记录。没有执行的验证不得标记为通过。
+
+## 15. 风险与待决事项
+
+| 事项 | 当前状态 | 处理要求 |
+| --- | --- | --- |
+| Broker 主动请求/响应 API | 待核实 | 检查当前 IoGame 版本源码和实际调用范例 |
+| Agent Action 注册位置 | 待核实 | 检查启动类和现有 Action 注册机制 |
+| 请求/响应 DTO 或 Proto 归属 | 待核实 | 与现有 sui-core/协议生成方式统一 |
+| Broker 超时及取消 | 待核实 | 确认框架支持方式，避免请求资源泄漏 |
+| SuiManager 具体方法签名 | 已确认存在核心能力，签名需实施时逐项复核 | 按真实源码映射，不猜测参数 |
+| 入站同步失败补偿 | 需设计 | 区分配置保存成功和 Node 同步失败 |
+| 写操作幂等 | 需设计 | 超时后不得盲目重放非幂等操作 |
+| S-UI 保存后是否自动应用 | 需核实 | 响应中区分保存与应用，不推断 sing-box 状态 |
+| 同一 VPS 并发写保护 | 需核实 | 检查 Agent 现有并发策略，必要时增加实例级保护 |
+| Master 权限资源命名 | 实施时核实 | 遵循现有 ResourceName/权限约定 |
+| MCP Schema 适配 | 待 OpenAPI 完成后验证 | 优先修复通用适配能力 |
+
+## 16. 最终架构结论
+
+采用：
+
+```text
+MCP
+  → sui-master 总控 HTTP API
+  → IoGame Broker 请求/响应
+  → sui-agent 子控
+  → 本机 S-UI API v2
+```
+
+其中：
+
+- 总控节点仍然是子控入站在 Master 中的节点表示。
+- VPS 仍然是实际服务器及 Agent 的运行位置。
+- Master 使用现有 Node 的 `uniqueId`/`serverId`、Room、VpsData 和 BrokerClient 定位目标子控。
+- Agent 复用现有 SuiManager 完成 S-UI 操作。
+- 入站写操作完成后，Agent 重新上报完整入站列表，确保 Master Node 列表不会因部分同步而丢失其他节点。
+- 出站和路由操作不触发节点列表同步。
+- MCP 继续通过 Master OpenAPI 自动发现接口，不复制业务实现。
+- 不新增数据库，不重构 Node/VPS 关系，不让 S-UI 管理 API 暴露公网。
+
+**首个技术关口是核实 IoGame Broker 的请求/响应机制。** 这一点确认后，Agent 与 Master 的实现路径就可以按上述分工推进。
