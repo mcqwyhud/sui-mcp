@@ -965,6 +965,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
   - 使用 `CmdInfo + BarMessageKit.createRequestMessage()` 构造请求，设置 userId 和 endpoint，使用 `invokeModuleMessage()` 请求/响应。
   - URL 中的 serverId 覆盖请求体目标字段，不接受调用方通过 body 改写目标。
   - 请求前检查 VPS 在线状态、BrokerClient 和 endpoint 是否存在。
+- S-UI 写操作记录 Master 操作日志，但关闭请求参数和返回结果记录，避免将完整配置或凭据写入管理日志。
 
 权限由现有 `PermissionScanner` 从 `@RequirePermission` 自动扫描注册；无需增加数据库表或手工权限初始化代码。OpenAPI 继续使用现有 JWT Bearer 安全配置。
 
