@@ -122,3 +122,12 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [ ] 尚未通过真实 Master `/v3/api-docs` 验证新 operation，也未验证管理员账号是否获得 `view:sui` / `edit:sui` 权限。
 - [ ] 尚未实测多 Agent endpoint 定向、Agent 目标二次校验、S-UI API 操作、Broker 超时和入站同步。
 - [ ] 尚未在 MCP 客户端实际调用 `sui_refresh_tools` 并完成端到端测试。
+
+
+## 与 Master 节点 Metadata 的动态契约联动（2026-12-21）
+
+- [x] `sui-master` feature/ai-integration-foundation 已为 Node API 增加 `nodeType`、`typeName`、`autoAssign`、`metadataJson` 运行时字段，并通过 `@Schema` 暴露给 SpringDoc。
+- [x] MCP 不增加针对 Node Metadata 的专用 Tool 或重复 DTO；`MasterToolCatalog` 继续从 Master OpenAPI 动态读取 Node API Schema，随文档刷新获得新字段。
+- [x] 已确认子控 `Tooll.sendNodeMsg()` / `reportInboundChanges()` 直接上报 `SuiDataHolder` 中的 Core `Inbound` 对象；S-UI `metadata` 通过 Core `Inbound.setMetadata(JsonNode)` 保存为 `metadataJson`，可进入现有 Protobuf 上报链路，不需要额外新增消息字段。
+- [ ] 尚未使用真实 Master `/v3/api-docs` 执行 `sui_refresh_tools` 并确认 Node operation 的最终 Tool Schema；需要完成运行时验收。
+- [ ] 仍未执行 npm 依赖安装、TypeScript check/build 或 MCP 客户端联调；按项目开发约定，等待用户明确授权后再执行。
