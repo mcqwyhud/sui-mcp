@@ -22,7 +22,8 @@ export type MasterHttpResponse = Readonly<{
   body: unknown;
 }>;
 
-const REQUEST_TIMEOUT_MS = 30_000;
+// Master may wait for S-UI API v2 (15s per request) plus refresh/synchronization steps.
+const REQUEST_TIMEOUT_MS = 70_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const FORBIDDEN_PATH_SEGMENTS = new Set([".", ".."]);
 
