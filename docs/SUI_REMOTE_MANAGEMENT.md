@@ -299,7 +299,7 @@ ResponseMessage response = context.invokeModuleMessage(requestMessage);
 | dataJson | 查询结果或操作结果 JSON |
 | configSaved | 是否已保存到 S-UI；未知可为空 |
 | applied | 是否确认已应用配置；未知可为空 |
-| inboundSyncSuccess | 入站写操作后的节点全量同步结果；非入站操作可为空 |
+| inboundSyncSubmitted | 入站写操作后的节点全量同步结果；非入站操作可为空 |
 
 最终响应模型应遵循现有协议风格。若现有 DTO 不适合承载以上状态，可调整字段，但必须保留“保存”和“应用”状态的区分。
 
@@ -328,7 +328,7 @@ HTTP 状态码与业务错误码的映射由 Master 统一定义。不要把所�
 
 | 能力 | 说明 |
 | --- | --- |
-| 查询列表 | 获取目标 S-UI 的完整入站列表 |
+| 查询列表 | 获取目标 S-UI 的入站摘要列表；通过详情操作获取单个入站的完整配置 |
 | 查询详情 | 按 S-UI 入站 ID 获取配置 |
 | 新增 | 新建入站 |
 | 编辑 | 修改指定入站 |
@@ -554,7 +554,7 @@ Master API 完成后：
 - 新增 `SuiManageCmd`：定义管理请求 Action 的子命令。
 - 新增 `SuiManageRequest`、`SuiManageResponse`：使用现有 JProtobuf 注解规范定义共享消息。
 - `SuiManageRequest` 至少包含 `requestId`、`targetServerId`、`operation`、`resourceId`、`payloadJson`。
-- `SuiManageResponse` 至少包含 `requestId`、`success`、`code`、`message`、`dataJson`、`configSaved`、`applied`、`inboundSyncSuccess`。
+- `SuiManageResponse` 至少包含 `requestId`、`success`、`code`、`message`、`dataJson`、`configSaved`、`applied`、`inboundSyncSubmitted`。
 - 不修改既有 `NodeProto` 的字段和序列化顺序，保持现有节点同步协议兼容。
 - 不在共享 DTO 的 `toString()` 中输出完整 `payloadJson`/`dataJson`，避免把用户配置或敏感信息写入日志。
 
@@ -927,7 +927,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 
 已新增：
 - `SuiManageRequest`：统一请求 envelope，包含 requestId、targetServerId、operation、resourceId、payloadJson。
-- `SuiManageResponse`：统一响应 envelope，区分 success、configSaved、applied、inboundSyncSuccess。
+- `SuiManageResponse`：统一响应 envelope，区分 success、configSaved、applied、inboundSyncSubmitted。
 - `SuiManageCmd`：统一执行命令。
 - `CmdModule.suiManageCmd = 6`：独立模块号，不复用 NodeCmd。
 
@@ -936,7 +936,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 已新增 `com.mcqwy.agent.action.SuiManageAction`，并在 `AgentLogicStartup.createBarSkeleton()` 显式扫描该 Action 包。
 
 已接入操作：
-- 入站：`inbound.list/get/create/edit/delete`
+- 入站：`inbound.list` 返回摘要列表，`inbound.get` 返回完整详情；另支持 `inbound.create/edit/delete`
 - 出站：`outbound.list/get/create/edit/delete`
 - 路由：`route.get`、`route.rules.list`、`route.replace`、`route.rule.add/edit/delete/move`
 - 状态：`system.status`
@@ -946,7 +946,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 - operation 采用 switch 白名单，不做反射调用。
 - payloadJson 只解析为 JSON 对象，并按具体 operation 取字段。
 - 入站写操作成功后重新加载 SuiDataHolder，并用现有 `Tooll.reportInboundChanges()` 上报完整入站列表。
-- 入站保存成功但刷新失败返回 `INBOUND_REFRESH_FAILED`；保存成功但同步失败返回 `INBOUND_SYNC_FAILED`，两者都保留 `configSaved=true`。
+- 入站保存成功但刷新失败返回 `INBOUND_REFRESH_FAILED`；保存成功但同步消息提交失败返回 `INBOUND_SYNC_SUBMIT_FAILED`，两者都保留 `configSaved=true`。`inboundSyncSubmitted=true` 只表示 Agent 成功提交了现有单向节点同步消息，不代表 Master 已确认处理完成。
 - S-UI 写入成功不会将 `applied` 设置为 true；该字段保持未知，避免误报 sing-box 已应用。
 - 路由配置冲突按 `CONFIG_CONFLICT` 返回。
 
@@ -956,7 +956,7 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 - `VpsData` 新增非数据库字段 `brokerEndpointId`，标记远端 Agent endpoint hash；原有 `client` 仍是 Master 本地 BrokerClient。
 - `BrokerClientEvent.onlineLogic()` 在线时记录 `otherModuleMessage.getIdHash()`。
 - `offlineLogic()` 只有在下线事件 endpoint 与当前 endpoint 一致时才清理状态，避免旧连接的迟到下线事件误清理新连接。
-- 新增 `SuiManageHttpRequest`，为 OpenAPI 描述 operation、resourceId、payloadJson 等字段；目标 serverId 仅从 URL 路径获取。
+- 新增 `SuiManageHttpRequest`，为 OpenAPI 描述 operation、resourceId 和结构化 payload 对象；目标 serverId 仅从 URL 路径获取。
 - 新增 `SuiManageController`：
   - `POST /api/sui/{serverId}/query`，权限 `view:sui`。
   - `POST /api/sui/{serverId}/execute`，权限 `edit:sui`。
@@ -988,9 +988,9 @@ Agent 业务响应代码：
 - `CONFIG_CONFLICT`
 - `SUI_API_ERROR`
 - `INBOUND_REFRESH_FAILED`
-- `INBOUND_SYNC_FAILED`
+- `INBOUND_SYNC_SUBMIT_FAILED`
 
-Master HTTP 响应错误：
+Master Broker 请求超时设为 60 秒，MCP 到 Master 的 HTTP 超时设为 70 秒，以覆盖 S-UI API v2 单次 15 秒超时及入站读写/刷新步骤。Broker 超时配置作用于 Master 逻辑服的 BrokerClient 请求，不是单个操作独立计时器。\n\nMaster HTTP 响应错误：
 - `400`：operation 或参数不符合该查询/执行入口白名单。
 - `404`：VPS 房间不存在。
 - `503`：Agent 离线、Master BrokerClient 不可用或 endpoint 未记录。
