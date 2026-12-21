@@ -138,7 +138,7 @@ install_app() {
     fail "启动器写入失败，已回滚程序目录。"
   fi
 
-  if ! mkdir -p "$CONFIG_DIR"; then
+  if ! mkdir -p "$(dirname "$CONFIG_FILE")"; then
     rm -rf "$APP_DIR"
     if [[ -d "$backup_app" ]]; then
       mv "$backup_app" "$APP_DIR" || fail "配置初始化失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
