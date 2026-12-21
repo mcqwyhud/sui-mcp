@@ -105,7 +105,7 @@ function literalUnion(values: unknown[]): z.ZodType {
   }
   const variants = values.map((value) => z.literal(value as string | number | boolean | null));
   if (variants.length === 1) return variants[0]!;
-  return z.union(variants as [z.ZodType, z.ZodType, ...z.ZodType[]]);
+  return z.union(variants as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);
 }
 
 /**
