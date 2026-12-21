@@ -708,7 +708,7 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 - 因而 `VpsData.client` 不是远端 Agent 的 BrokerClient 连接对象。多个 VPS 的 VpsData 可能持有同一个 Master BrokerClient 引用。
 - 这个引用可作为 Master 发起逻辑服间调用的入口，但并不天然携带“我要访问哪台 Agent”的目标信息。
 
-因此，文档中的目标解析模型应理解为：Room/VpsData 用来校验目标 VPS 的在线状态和取得本地 Broker 调用入口；真正的 Agent 精确寻址必须由 IoGame 消息路由元数据完成。
+因此，文档中的目标解析模型应理解为：Room/VpsData 用来校验目标 VPS 的在线状态并保存该 Agent 的 endpoint 标识；Master 本地 BrokerClient 提供调用入口；真正的 Agent 精确寻址必须由 IoGame 消息路由元数据完成。
 
 ### 17.4 精确路由是当前唯一关键技术阻塞点
 
@@ -726,7 +726,7 @@ IoGame 的 `HeadMetadata` API 文档描述了：
 5. 指定 Agent 离线时，是否返回可识别错误，而不是落到同 tag 的其他 Agent。
 6. Agent 当前 `BrokerClientBuilder` 没有显式设置 `.id(...)`；需要确认框架自动生成的模块 ID 是否稳定且能被 Master 捕获。若不稳定，应在 Agent 注册时显式设置唯一 ID（可由现有 `pid/serverId` 派生），并在 Master 的 `onlineLogic` 中保存对应 endpoint ID/hash。该字段只需作为 `VpsData` 的非数据库运行时状态，不要求新增数据库表或关系。
 
-在以上五点验证前，禁止用普通 `userId`、固定 tag 或随机同类路由来代替目标 VPS 寻址。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
+在以上六点验证前，禁止用普通 `userId`、固定 tag 或随机同类路由来代替目标 VPS 寻址。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
 ### 17.5 安全配置提醒
 
