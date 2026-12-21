@@ -299,7 +299,7 @@ ResponseMessage response = context.invokeModuleMessage(requestMessage);
 | dataJson | 查询结果或操作结果 JSON |
 | configSaved | 是否已保存到 S-UI；未知可为空 |
 | applied | 是否确认已应用配置；未知可为空 |
-| inboundSyncSubmitted | 入站写操作后的节点全量同步结果；非入站操作可为空 |
+| inboundSyncSubmitted | 入站写操作后的全量节点同步消息是否成功提交；不代表 Master 已完成处理 |
 
 最终响应模型应遵循现有协议风格。若现有 DTO 不适合承载以上状态，可调整字段，但必须保留“保存”和“应用”状态的区分。
 
@@ -578,7 +578,7 @@ Master API 完成后：
 
 1. [已完成静态核对] 确认 Master 与 Agent 均依赖 IoGame 21.34。
 2. [已确认] 框架具备 `invokeModuleMessage` 同步 request/response，以及 async/future API。
-3. [已确认] Master 使用 `MasterLogicStartup` 显式扫描 Action 包；Agent 当前启动配置未显式扫描 Action 包。
+3. [已确认] Master 使用 `MasterLogicStartup` 显式扫描 Action 包；Agent 本轮已在 `AgentLogicStartup` 显式扫描 `SuiManageAction`。
 4. [已完成源码核对] `HeadMetadata.setEndPointClientId(int)`、Agent `idHash` 和内部 Broker endpoint 选择器均已在 IoGame 21.34 源码中确认。
 5. [已确认风险] endpoint 不存在时默认选择器可能回退同 tag 随机实例；必须加 Agent `targetServerId` 校验。
 6. [运行验证待完成] 21.34 的错误响应、超时及离线行为仍需真实 Broker 环境验证。
@@ -692,14 +692,14 @@ Master API 完成后：
 | Broker 请求/响应 API | 已确认 `invokeModuleMessage` / async / future | 精确目标路由已由 21.34 源码确认；错误/超时行为仍需验证 |
 | Agent Action 注册位置 | 已新增显式扫描 | 启动后仍需验证 Action 可实际调用 |
 | 请求/响应 DTO 或 Proto 归属 | 已确定放在 `sui-core` | 按现有 JProtobuf 规范增加独立管理消息，不改动 NodeProto |
-| Broker 超时及取消 | 待核实 | 确认 21.34 的超时、取消和断线语义 |
+| Broker 超时及取消 | 已设置 60 秒请求等待上限；错误分类受框架限制 | `invokeModuleMessage` 对 RemotingException/InterruptedException 会返回系统错误响应，稳定区分超时与连接异常仍需实测 |
 | SuiManager 具体方法签名 | 已按当前源码映射 | 编译和运行时继续验证方法调用结果 |
 | 入站同步失败补偿 | 已实现部分成功状态 | 区分保存、刷新、同步消息提交；单向上报不代表 Master 已确认处理 |
 | 写操作幂等 | 未实现请求去重 | 超时后不得盲目重放非幂等操作；先查询资源状态 |
 | S-UI 保存后是否自动应用 | 需核实 | 响应中区分保存与应用，不推断 sing-box 状态 |
 | 同一 VPS 并发写保护 | 需核实 | 检查 Agent 现有并发策略，必要时增加实例级保护 |
-| Master 权限资源命名 | 实施时核实 | 遵循现有 ResourceName/权限约定 |
-| MCP Schema 适配 | 待 OpenAPI 完成后验证 | 优先修复通用适配能力 |
+| Master 权限资源命名 | 已实现 `view:sui` / `edit:sui` | 由现有 PermissionScanner 自动注册；账号授权仍需检查 |
+| MCP Schema 适配 | 已接入现有 OpenAPI 动态发现 | 连接真实 Master 后验证 operation 注册和 payload Schema |
 
 ## 16. 最终架构结论
 
@@ -849,13 +849,13 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 - 若当前 Broker 连接不可用，底层 `activeConnection()` 会抛出 `RemotingException`，同样会被上述方法转换成系统错误响应。
 - 因此，调用 `invokeModuleMessage` 的上层通常不会直接收到超时异常。仅靠该返回值的系统错误状态，不能可靠地区分“请求超时”“Broker 连接不可用”“其他 Remoting 错误”。不能通过匹配异常文案来做稳定业务判断。
 
-建议设置明确的 Broker 请求等待上限，例如 8 秒（最终数值应结合 S-UI API 响应时间及 HTTP 层超时预算确定）：
+本轮 Master 已将现有 BrokerClientBuilder 的请求等待上限设为 60 秒。Agent 的 S-UI API v2 单次 HTTP 超时为 15 秒；入站编辑/删除包含读取、保存和刷新步骤，因此 Broker 需要覆盖多次 API 调用。MCP 到 Master 的 HTTP 超时设为 70 秒。
 
 ```java
 BrokerClient brokerClient = BrokerClient.newBuilder()
         .appName("sui-master")
         .tag("sui-master")
-        .timeoutMillis(8_000)
+        .timeoutMillis(60_000)
         // 保留项目当前已有的 barSkeleton、brokerAddress 等配置
         .build();
 ```
@@ -995,7 +995,7 @@ Master Broker 请求超时设为 60 秒，MCP 到 Master 的 HTTP 超时设为 7
 - `404`：VPS 房间不存在。
 - `503`：Agent 离线、Master BrokerClient 不可用或 endpoint 未记录。
 - `502`：Broker 远程错误、传输失败、空响应或响应无法解析。
-- `504`：捕获到 Broker 请求超时。
+- `502`：Broker 返回系统错误时使用；IoGame 21.34 会把 RemotingException/InterruptedException 转换为 `systemOtherErrCode`，仅凭该响应不能稳定区分超时和连接异常。\n- `504`：仅当超时异常以运行时异常形式直接抛出并被 Master 捕获时返回。
 
 注意：具体运行时异常类型和 Broker 超时表现仍需在项目使用的 IoGame 21.34 依赖环境中联调确认；不能仅凭代码提交视为验证通过。若超时后 Agent 可能已经完成写操作，调用方必须先查询配置确认结果，再决定是否重试，避免重复创建或覆盖。
 
