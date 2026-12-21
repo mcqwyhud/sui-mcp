@@ -588,7 +588,7 @@ export class MasterToolCatalog {
                     isError: true,
                     content: [{
                       type: "text",
-                      text: "Master 拒绝该操作（HTTP 403）：当前 AI 专用管理员账号没有所需权限。请在 Master 权限体系中检查该账号授权。"
+                      text: "Master 拒绝该操作（HTTP 403）。这是 Master 返回的权限拒绝，MCP 不会刷新 Token、切换账号或重试授权。"
                     }]
                   };
                 }
