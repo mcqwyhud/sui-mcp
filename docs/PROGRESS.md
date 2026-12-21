@@ -83,14 +83,15 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 修复 Schema 转换中 `additionalProperties` 默认语义、required 但未声明 properties 的字段、min/maxProperties 和 OpenAPI 3.0 exclusiveMinimum/exclusiveMaximum。
 - [x] 对无法精确表达的 `oneOf`、const、条件 Schema、uniqueItems 等关键字失败关闭，避免把约束错误放宽后注册。
 - [x] 静态检查 Windows 部署脚本时修复 Node ZIP 解压目录名截断问题，并优先依据操作系统架构识别 ARM64，避免仿真进程架构误判。
-- [ ] 真实 Master OpenAPI 运行时覆盖、TypeScript 构建/测试及 Windows/Linux 实机验证仍未执行。
+- [x] TypeScript 检查、构建和单元测试已由 GitHub Actions 在 Ubuntu/Windows + Node.js 24 验证通过（run `50788030734`）。
+- [ ] 真实 Master OpenAPI 运行时覆盖、Windows/Linux 实机部署及系统密钥库实测仍未执行。
 - [x] 静态审查发现部署升级原先先删除旧程序目录再替换；Linux/Windows 脚本现先保留旧版本备份，替换失败时尝试恢复旧版本。此回滚路径尚未在实机执行验证。
 - [x] 扩展高风险字段扫描：除检查参数名称外，也递归检查对象型 Path/Query/Header 参数 Schema，避免嵌套 password/token/secret 等字段漏掉确认要求。
 
 ## 验证记录
 
 - 已通过 GitHub 集成检查仓库文件并回读核对文档修改。
-- 尚未运行 npm install、构建、测试、打包、部署或服务启动命令；没有声称这些操作通过。
+- GitHub Actions run `50788030734` 已通过：Node.js 24 的 Ubuntu 与 Windows 两个 job 均完成依赖安装、TypeScript 检查、构建和 14 项单元测试（14 passed，0 failed）。
 
 
 ## 第一阶段收尾静态审查（2026-12-21）
