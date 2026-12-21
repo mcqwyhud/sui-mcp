@@ -74,7 +74,7 @@ S-UI
 
 重要约束：
 
-- `VpsData.client` 字段存在，不等于已经确认 BrokerClient 支持所需的主动请求/响应调用。必须核实 IoGame Broker 的实际请求、响应、超时、关联 ID、错误回传和线程模型。
+- `VpsData.client` 保存的是 Master 本地 BrokerClient 调用入口，不是远端 Agent 连接。请求/响应 API 已确认存在；目标 endpoint、超时和错误回传需按本文第 17 节的源码核查结论实现。
 - 现有节点上报是单向消息，不能直接当作管理请求使用。
 - `NodeController` 的节点 CRUD 是管理总控节点数据，不是操作 VPS 上 S-UI 入站的接口。
 
@@ -99,15 +99,14 @@ S-UI
 - 出站和路由修改不触发节点列表重新上报。
 - 子控必须返回可区分的成功、失败和应用状态，不能仅返回“已收到命令”。
 
-待核实：
+已核查的启动与通信事实：
 
 - Master 与 Agent 的 `pom.xml` 均声明 `ioGame.version=21.34`。
 - Agent 启动入口为 `AgentApplication` → `AgentLogicStartup`。Agent 的 `createBarSkeleton()` 当前只创建 `BarSkeletonBuilderParamConfig`、添加 `MyRunner`，没有像 Master 那样显式调用 `scanActionPackage(...)`；Agent 当前源码树也未见现有 Action Controller 目录。新增管理 Action 时必须明确增加 Action 包扫描/注册，不能只添加类就假定它会生效。
 - Master 的 `MasterLogicStartup.createBarSkeleton()` 显式扫描 `NodeAction`、`MasterAction`、`WebAction` 所在包。
-- Agent 的 `agentTag` 当前是同类子控共用标签，`agentName` 和 `pid` 则用于区分实例；Master 的 `BrokerClientEvent.onlineLogic` 从对端模块消息的 `ioGamePid` 读取 `serverId`。
-- IoGame 官方通信 API 文档列出 `invokeModuleMessage`（同步请求/响应）、`invokeModuleMessageAsync`、`invokeModuleMessageFuture`，与当前项目使用的 `invokeModuleVoidMessage`（无响应通知）不同。两端依赖版本一致，故不需要另建请求响应通道。
-- **仍待核实的关键项：** `invokeModuleMessage(RequestMessage)` 如何在多个同 tag Agent 中选定一个实例；必须使用框架支持的 endpoint/client ID 定向机制，不能仅设置普通 userId 或调用通用模块路由后假定请求会到目标 VPS。
-- `HeadMetadata` 的 API 文档存在 `endPointClientId` 和 `bindingLogicServerIds` 等目标逻辑服标识字段说明；但实际可用 setter、ID hash 转换方式及 BrokerClient 21.34 的调用行为，必须以 21.34 对应依赖源码/字节码或最小集成验证确认，不得猜测方法名。
+- Agent 的 `agentTag` 当前是同类子控共用标签，`agentName` 和 `pid` 用于区分实例；Master 的 `BrokerClientEvent.onlineLogic` 从对端模块消息的 `ioGamePid` 读取现有 `serverId`。
+- IoGame 21.34 提供 `invokeModuleMessage` 同步请求/响应、async 和 future API；当前节点上报使用的 `invokeModuleVoidMessage` 是无响应通知。
+- 精确 endpoint 路由、`idHash` 获取、`HeadMetadata.setEndPointClientId` 和默认选择器回退行为已在 IoGame 21.34 源码中核实，详见第 17.4 节。
 - 请求/响应 DTO 或 Proto 的归属仓库及生成流程仍需核实。
 
 ### 3.3 sui-mcp
@@ -204,12 +203,12 @@ Node（总控节点）
 
 1. [已确认] Master 与 Agent 均使用 IoGame 21.34。
 2. [已确认] 框架提供逻辑服间 request/response：`InvokeModuleContext.invokeModuleMessage(RequestMessage)` 返回 `ResponseMessage`；也提供 async/future 形式。现有 `invokeModuleVoidMessage` 是无响应通知，不适用于管理操作。
-3. [待验证] 当同 tag Agent 有多个实例时，如何把请求定向到某个确定的 Agent；需核实 `endPointClientId`/`bindingLogicServerIds` 的 21.34 API、目标 ID hash 规则及调用端设置方式。
-4. [待验证] Agent 当前 Action 扫描：Agent 启动配置没有显式 `scanActionPackage`，新增 Action 必须明确注册。
-5. [待验证] 响应错误对象、请求超时/取消、Agent 离线和 Action 异常在 21.34 的真实行为。
-6. [待验证] 请求/响应 DTO/Proto 的序列化约定及是否需要扩展 sui-core。
-7. [待验证] 请求处理线程与 S-UI HTTP 阻塞调用的隔离方式。
-8. [待验证] Broker 断连/重连时在途请求的结束方式。
+3. [已确认] 精确 endpoint 路由可通过 `HeadMetadata.setEndPointClientId` 实现，endpoint hash 可从 Master 上线事件的 `otherModuleMessage.getIdHash()` 取得。
+4. [已确认风险] endpoint 不存在时默认选择器可能回退到随机同类 Agent，Agent 必须校验 `targetServerId`。
+5. [已确认] Agent 当前启动配置没有显式 `scanActionPackage`，新增 Action 必须明确注册。
+6. [待验证] 响应错误对象、请求超时/取消、Agent 离线和 Action 异常在 21.34 的实际运行行为。
+7. [待验证] 请求/响应 DTO/Proto 的序列化约定及是否需要扩展 sui-core。
+8. [待验证] 请求处理线程与 S-UI HTTP 阻塞调用的隔离方式及 Broker 断连时在途请求的结束方式。
 
 核实结果应先写入代码实现说明或更新本文，再开始编码。若当前框架没有合适的 request/response 能力，应设计一个符合现有 IoGame 机制的消息方案，而不是用单向上报伪装同步调用。
 
@@ -737,8 +736,6 @@ IoGame 官方文档及 API 文档列出逻辑服间的请求/响应接口：
 2. 多个相同 tag Agent 在线时，endpoint hash 是否只命中指定实例。
 3. Agent 离线、Broker 断连和请求超时时的返回码/异常表现。
 4. `BrokerClientItem` 的 `timeoutMillis` 默认来自 `IoGameGlobalConfig.timeoutMillis`；Master 可通过 BrokerClientBuilder 的 `timeoutMillis(...)` 显式配置，但需确定本项目期望值。
-6. Agent 当前 `BrokerClientBuilder` 没有显式设置 `.id(...)`；需要确认框架自动生成的模块 ID 是否稳定且能被 Master 捕获。若不稳定，应在 Agent 注册时显式设置唯一 ID（可由现有 `pid/serverId` 派生），并在 Master 的 `onlineLogic` 中保存对应 endpoint ID/hash。该字段只需作为 `VpsData` 的非数据库运行时状态，不要求新增数据库表或关系。
-
 目标寻址机制已由 21.34 源码确认：Master 将捕获的 endpoint hash 写入 `HeadMetadata.endPointClientId`，再调用 `invokeModuleMessage(requestMessage)`。但由于目标 endpoint 不存在时框架会回退随机 Agent，Agent 端的 `targetServerId` 二次校验是上线前置条件，不能省略。管理请求一旦路由错 VPS，可能直接修改错误服务器配置，这是不可接受的。
 
 ### 17.5 安全配置提醒
