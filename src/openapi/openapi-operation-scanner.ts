@@ -75,13 +75,15 @@ export class OpenApiOperationScanner {
           ? operationValue.tags.filter((tag): tag is string => typeof tag === "string")
           : [];
 
+        const summary = optionalString(operationValue.summary);
+        const description = optionalString(operationValue.description);
         discovered.push({
           identity: method.toUpperCase() + " " + path,
           path,
           method,
-          operationId,
-          summary: optionalString(operationValue.summary),
-          description: optionalString(operationValue.description),
+          ...(operationId === undefined ? {} : { operationId }),
+          ...(summary === undefined ? {} : { summary }),
+          ...(description === undefined ? {} : { description }),
           tags: Object.freeze(tags),
           operation: Object.freeze(operationValue)
         });
