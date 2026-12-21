@@ -1,0 +1,215 @@
+# 通用 AI 客户端接入教程
+
+## 1. 支持范围与工作方式
+
+Sui MCP 使用官方 MCP TypeScript SDK，通过 **STDIO** 与 AI 客户端通信：
+
+`AI 客户端 → 本机启动 sui-mcp 子进程 → HTTPS → Sui Master`
+
+因此，客户端只要支持 MCP STDIO（通过本地命令启动 MCP Server），就可以接入 Sui MCP。MCP 协议和 Sui MCP 的业务工具不绑定特定 AI 品牌。
+
+需要区分两件事：
+
+- **协议兼容：** 所有实现兼容 MCP STDIO 的客户端都可以使用同一个 Sui MCP 程序。
+- **客户端配置：** 不同客户端的设置入口、配置文件位置、JSON 外层结构和重载方式可能不同。不存在一个能被所有客户端原样导入的统一配置文件。
+
+当前第一阶段只提供本地 STDIO，不提供远程 HTTP MCP URL。不能把 Master 的 API 地址或 GitHub 仓库地址直接当作 MCP Server 地址。
+
+## 2. 安装位置
+
+必须把 Sui MCP 安装在 AI 客户端能够启动本地进程的机器上：
+
+- AI 客户端运行在 Windows 电脑：在该 Windows 电脑安装。
+- AI 客户端运行在 Linux 桌面/服务器：在该 Linux 主机安装。
+- AI 客户端运行在远程主机：在远程主机安装，并在该主机的 AI 客户端配置中引用本地启动命令。
+
+仅把 Sui MCP 安装到运行 Sui Master 的 VPS，不会自动让另一台电脑上的 AI 客户端通过 STDIO 连接它。
+
+## 3. 安装
+
+先取得本仓库源码，然后在仓库目录执行。
+
+### Linux
+
+```bash
+bash scripts/deploy.sh install
+```
+
+默认安装目录：
+
+- 程序：`~/.local/opt/sui-mcp/app`
+- 启动命令：`~/.local/bin/sui-mcp`
+- Master 配置：`~/.config/sui-mcp/masters.json`（遵循 `XDG_CONFIG_HOME`）
+- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG` 调整路径。
+
+### Windows 10/11
+
+在 PowerShell 中执行：
+
+```powershell
+.\scripts\deploy.ps1 -Action install
+```
+
+默认安装目录：
+
+- 程序：`%LOCALAPPDATA%\sui-mcp\app`
+- 启动命令：`%USERPROFILE%\.local\bin\sui-mcp.cmd`
+- Master 配置：`%APPDATA%\sui-mcp\masters.json`
+- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG` 调整路径。
+
+安装完成后，脚本会显示下一步操作和通用 MCP 配置片段。若更新代码，先更新本地 Git 工作区，再运行对应的 `update` 命令。
+
+## 4. 配置 Master
+
+编辑安装时创建的 `masters.json`。至少需要设置：
+
+- `id`：本地唯一 ID，例如 `primary`。
+- `name`：显示名称。
+- `baseUrl`：Master 基础 URL，例如 `https://master.example.com:8443`。若部署在反向代理子路径下，将子路径包含在 URL 中。
+- `enabled`：设为 `true`。
+- `credentialRef`：必须为 `keyring:master/<id>`，例如 `keyring:master/primary`。
+- `openApiPath`：通常为 `/v3/api-docs`。
+
+示例：
+
+```json
+{
+  "schemaVersion": 1,
+  "masters": [
+    {
+      "id": "primary",
+      "name": "主 Master",
+      "baseUrl": "https://master.example.com:8443",
+      "enabled": true,
+      "credentialRef": "keyring:master/primary",
+      "openApiPath": "/v3/api-docs"
+    }
+  ]
+}
+```
+
+远程 Master 必须使用 HTTPS，且证书对配置的域名/IP 有效。不要把密码或 JWT 写进此文件。
+
+## 5. 安全录入管理员凭证
+
+在运行 Sui MCP 的本机交互式终端执行。必须使用 Master 管理员账号（AdminUser），不是普通用户账号。
+
+Linux：
+
+```bash
+~/.local/bin/sui-mcp credentials set primary
+```
+
+Windows PowerShell：
+
+```powershell
+& "$HOME\.local\bin\sui-mcp.cmd" credentials set primary
+```
+
+将 `primary` 替换为配置中的 Master ID。用户名正常输入，密码使用隐藏输入，不会回显。程序会先向 Master 验证登录，验证成功后才保存到系统密钥库：
+
+- Windows：Windows Credential Manager
+- Linux：Secret Service（例如 GNOME Keyring 或 KWallet）
+
+凭证录入必须在本机交互式 TTY 中执行；不能通过 AI 对话、MCP Tool 参数、管道或普通环境变量传递密码。Linux 当前用户会话必须能够访问 Secret Service，否则程序会明确报错，不会回退保存明文密码。
+
+多个 Master 分别执行一次命令，每个 Master 使用自己的 ID 和凭证引用。
+
+## 6. 将 MCP 配置加入 AI 客户端
+
+安装后执行：
+
+Linux：
+
+```bash
+~/.local/bin/sui-mcp print-config
+```
+
+Windows：
+
+```powershell
+& "$HOME\.local\bin\sui-mcp.cmd" --help
+```
+
+Windows 的部署脚本也可以直接重新输出配置片段：
+
+```powershell
+.\scripts\deploy.ps1 -Action print-config
+```
+
+将输出中的 `mcpServers.sui-mcp` 配置项，按客户端官方文档要求放入其 MCP Server 配置区域。配置的核心含义如下：
+
+```json
+{
+  "mcpServers": {
+    "sui-mcp": {
+      "command": "/本机实际路径/sui-mcp",
+      "args": [],
+      "env": {
+        "SUI_MCP_CONFIG": "/本机实际路径/masters.json"
+      }
+    }
+  }
+}
+```
+
+Windows 的 `command` 应使用部署脚本输出的 `sui-mcp.cmd` 完整路径。不要照抄上面的示例路径。
+
+**不要把整个配置文件原样覆盖到客户端设置中。** 有的客户端要求把配置放在 `mcpServers` 下，有的客户端使用图形界面填写命令和参数，也有客户端采用不同的配置文件位置或结构。以该客户端当前版本的 MCP/STDIO 配置说明为准，只需正确传入：
+
+1. 启动命令（command）
+2. 参数（args，当前为空）
+3. 环境变量（至少包含 `SUI_MCP_CONFIG`）
+
+Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件，避免覆盖用户现有配置或误写入不兼容格式。它提供稳定的通用配置片段，客户端特定的导入步骤由各客户端自己的设置界面/文档决定。
+
+## 7. 首次连接和刷新工具
+
+保存客户端配置后，按该客户端要求重启 MCP 连接或重启客户端。连接成功后：
+
+1. 调用 `sui_master_status`，确认 Master 已识别及认证状态。
+2. 调用 `sui_refresh_tools`，加载已配置 Master 的 OpenAPI 工具。
+3. 调用 `sui_master_capabilities`，查看接口注册、排除、跳过和暂不支持的原因。
+4. 再调用所需业务工具。
+
+凭证录入完成后通常不需要重启 MCP；调用 `sui_refresh_tools` 即可刷新工具目录。如果客户端无法热重载工具，则按客户端要求重新连接 MCP Server。
+
+## 8. 常见问题
+
+### 客户端提示找不到 command
+
+- 检查 command 是否为安装脚本输出的完整路径。
+- Windows 应使用 `sui-mcp.cmd`。
+- Linux 检查文件是否存在且具有执行权限。
+- 确保 Sui MCP 安装在 AI 客户端实际运行的那台机器上。
+
+### MCP 启动了，但没有业务工具
+
+- 检查 `masters.json` 中对应 Master 是否为 `enabled: true`。
+- 检查 `baseUrl`、反向代理子路径和 `openApiPath`。
+- 确认已执行 `credentials set <master-id>` 且管理员登录验证成功。
+- 调用 `sui_master_status` 和 `sui_master_capabilities` 查看诊断信息。
+
+### 报告 credentials_required
+
+说明该 Master 尚未录入凭证。在本机终端执行 `sui-mcp credentials set <master-id>`，然后调用 `sui_refresh_tools`。
+
+### 报告 401 或 403
+
+- 401：检查管理员凭证是否有效；重新安全录入后刷新工具。
+- 403：Master 拒绝当前管理员账号执行该操作。MCP 不会换账号、提权或绕过 Master 权限控制。
+
+### Linux 提示 Secret Service 不可用
+
+确保运行 AI 客户端的当前用户会话已启动并可访问 Secret Service。无桌面环境的服务器也需要配置兼容的 Secret Service 会话；不要把密码写入配置文件作为替代方案。
+
+### 能否只给 AI 客户端一个 Master URL？
+
+不能。Master URL 是 MCP 访问的后端地址，不是 MCP Server 的连接地址。STDIO 模式还需要本机启动命令和配置路径。当前版本不提供远程 HTTP MCP URL。
+
+## 9. 支持边界
+
+- 支持标准 MCP STDIO 客户端；具体客户端版本是否正确实现 MCP 能力，仍以该客户端的兼容性为准。
+- Sui MCP 不绑定任何一家 AI 厂商，不需要为每个客户端开发单独的业务 API。
+- 客户端配置文件路径、UI、导入格式和重载行为属于客户端自身差异。
+- 当前不支持远程 Streamable HTTP；未来若增加，将另行设计认证、TLS、Origin/Host 校验和速率限制。
