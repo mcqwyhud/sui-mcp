@@ -71,7 +71,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 
 1. 使用实际部署 Master 的 OpenAPI JSON，逐项复核 registered/excluded/skipped/unsupported 诊断及高风险操作识别；静态 Controller 对照不能代替运行时 OpenAPI 结果。
 2. 完成 Windows x64 与 Linux x86_64/ARM64 实机验证，重点验证系统密钥库、隐藏输入、Node.js 原生模块和一键部署；Windows ARM64 在实机验证前不列为正式支持。
-3. 在可联网且 Node.js 24+ 的环境生成并提交 package-lock.json，执行 npm ci、TypeScript check 和 build；当前仓库尚无自动化测试套件或 CI 工作流。
+3. 在可联网且 Node.js 24+ 的环境生成并提交 package-lock.json；已加入 GitHub Actions CI，在 Ubuntu/Windows + Node.js 24 上生成临时锁文件、执行 npm ci、TypeScript check、build 和单元测试。
 4. OpenAPI 3.0/3.1 的 discriminator、Parameter content、更多 Schema 边界、完整响应 Schema 校验和持久化文档缓存属于后续能力，不阻碍本阶段静态代码冻结，但不应宣称已支持。
 5. 远程 Streamable HTTP 暂不纳入第一阶段；只有未来确有远程常驻接入需求时再单独设计。文件上传、下载和预览明确不在项目计划内。
 
