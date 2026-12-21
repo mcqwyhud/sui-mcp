@@ -1,6 +1,6 @@
 # S-UI 远程管理实施设计
 
-> 状态：Implementation Plan（实施设计草案）
+> 状态：代码实现已提交；构建、部署与实机联调待完成
 >
 > 本文定义 `sui-mcp`、`sui-master`、`sui-agent`、`sui-core` 四个仓库协同实现 S-UI 远程管理的目标架构、职责边界、接口能力、实施顺序和验收标准。本文不是实现完成声明。凡标注“待核实”的内容，必须先检查对应仓库当前源码和 IoGame/Broker 实际 API，再确定最终实现。本文后续补充记录了阶段 A 的源码核查结果；其中“请求/响应 API 存在”已确认，但“按 serverId 精确寻址某一 Agent”仍是编码前置条件。
 
@@ -918,3 +918,98 @@ if (response.getResponseStatus() != SUCCESS_STATUS_CODE) {
 
 超时后禁止自动重试新增/删除等非幂等写操作，因为 Agent 可能已经完成写入，只是响应未能返回。应返回“结果未知/请求超时待核实”语义，并让调用方先查询资源状态再决定后续动作。
 
+
+## 18. 已提交实现与验证边界
+
+本节记录本轮已提交的代码实现。它表示代码已写入目标分支并完成 GitHub 回读，不代表已经通过 Maven 构建、单元测试或真实 Broker/S-UI 联调。
+
+### 18.1 sui-core（master）
+
+已新增：
+- `SuiManageRequest`：统一请求 envelope，包含 requestId、targetServerId、operation、resourceId、payloadJson。
+- `SuiManageResponse`：统一响应 envelope，区分 success、configSaved、applied、inboundSyncSuccess。
+- `SuiManageCmd`：统一执行命令。
+- `CmdModule.suiManageCmd = 6`：独立模块号，不复用 NodeCmd。
+
+### 18.2 sui-agent（master）
+
+已新增 `com.mcqwy.agent.action.SuiManageAction`，并在 `AgentLogicStartup.createBarSkeleton()` 显式扫描该 Action 包。
+
+已接入操作：
+- 入站：`inbound.list/get/create/edit/delete`
+- 出站：`outbound.list/get/create/edit/delete`
+- 路由：`route.get`、`route.rules.list`、`route.replace`、`route.rule.add/edit/delete/move`
+- 状态：`system.status`
+
+安全与状态处理：
+- Agent 在执行任何 S-UI 操作前，核对请求的 targetServerId 与本机配置 pid；不匹配返回 `TARGET_MISMATCH`。
+- operation 采用 switch 白名单，不做反射调用。
+- payloadJson 只解析为 JSON 对象，并按具体 operation 取字段。
+- 入站写操作成功后重新加载 SuiDataHolder，并用现有 `Tooll.reportInboundChanges()` 上报完整入站列表。
+- 入站保存成功但刷新失败返回 `INBOUND_REFRESH_FAILED`；保存成功但同步失败返回 `INBOUND_SYNC_FAILED`，两者都保留 `configSaved=true`。
+- S-UI 写入成功不会将 `applied` 设置为 true；该字段保持未知，避免误报 sing-box 已应用。
+- 路由配置冲突按 `CONFIG_CONFLICT` 返回。
+
+### 18.3 sui-master（feature/ai-integration-foundation）
+
+已修改：
+- `VpsData` 新增非数据库字段 `brokerEndpointId`，标记远端 Agent endpoint hash；原有 `client` 仍是 Master 本地 BrokerClient。
+- `BrokerClientEvent.onlineLogic()` 在线时记录 `otherModuleMessage.getIdHash()`。
+- `offlineLogic()` 只有在下线事件 endpoint 与当前 endpoint 一致时才清理状态，避免旧连接的迟到下线事件误清理新连接。
+- 新增 `SuiManageHttpRequest`，为 OpenAPI 描述 operation、resourceId、payloadJson 等字段；目标 serverId 仅从 URL 路径获取。
+- 新增 `SuiManageController`：
+  - `POST /api/sui/{serverId}/query`，权限 `view:sui`。
+  - `POST /api/sui/{serverId}/execute`，权限 `edit:sui`。
+  - 通过 `MyRoomService.getRoomByServerId()` 定位 VPS。
+  - 从对应 VpsData 取得 Master 本地 BrokerClient 和远端 endpoint hash。
+  - 使用 `CmdInfo + BarMessageKit.createRequestMessage()` 构造请求，设置 userId 和 endpoint，使用 `invokeModuleMessage()` 请求/响应。
+  - URL 中的 serverId 覆盖请求体目标字段，不接受调用方通过 body 改写目标。
+  - 请求前检查 VPS 在线状态、BrokerClient 和 endpoint 是否存在。
+
+权限由现有 `PermissionScanner` 从 `@RequirePermission` 自动扫描注册；无需增加数据库表或手工权限初始化代码。OpenAPI 继续使用现有 JWT Bearer 安全配置。
+
+### 18.4 sui-mcp（main）
+
+MCP 继续使用既有 OpenAPI 动态工具发现，不增加重复的 S-UI 专用业务客户端。
+
+已调整 `MasterToolCatalog`：
+- `executeSuiOnVps` / `/api/sui/{serverId}/execute` 识别为高风险操作，执行前要求明确确认。
+- `querySuiOnVps` 标记为只读操作。
+- OpenAPI capability 诊断会显示这两个 operation 的注册状态及原因。
+
+### 18.5 错误与超时语义
+
+Agent 业务响应代码：
+- `INVALID_REQUEST`
+- `INVALID_OPERATION`
+- `INVALID_ARGUMENT`
+- `TARGET_MISMATCH`
+- `UNSUPPORTED_OPERATION`
+- `CONFIG_CONFLICT`
+- `SUI_API_ERROR`
+- `INBOUND_REFRESH_FAILED`
+- `INBOUND_SYNC_FAILED`
+
+Master HTTP 响应错误：
+- `400`：operation 或参数不符合该查询/执行入口白名单。
+- `404`：VPS 房间不存在。
+- `503`：Agent 离线、Master BrokerClient 不可用或 endpoint 未记录。
+- `502`：Broker 远程错误、传输失败、空响应或响应无法解析。
+- `504`：捕获到 Broker 请求超时。
+
+注意：具体运行时异常类型和 Broker 超时表现仍需在项目使用的 IoGame 21.34 依赖环境中联调确认；不能仅凭代码提交视为验证通过。若超时后 Agent 可能已经完成写操作，调用方必须先查询配置确认结果，再决定是否重试，避免重复创建或覆盖。
+
+### 18.6 当前验证边界
+
+已完成：目标分支代码提交、关键文件回读、静态源码路径和方法签名核对。
+
+尚未完成：
+- `sui-core`、`sui-agent` Maven 编译及测试。
+- `sui-master` Maven 编译及测试（本轮按约束未运行）。
+- Master 启动后检查 `/v3/api-docs` 是否包含两个新 operation。
+- 检查权限初始化后 AI 管理员账号是否拥有 `view:sui` 与 `edit:sui`。
+- 实机验证多台同 tag Agent 时 endpoint 定向与 `TARGET_MISMATCH` 防误投递。
+- 实机验证 Broker 超时、Agent 离线、S-UI API 错误、入站全量同步失败。
+- 在 MCP 侧调用 `sui_refresh_tools`，检查两个工具注册及写操作确认流程。
+
+没有新增数据库表、没有重构 Node/VPS 关系，也没有在 Master 的 master 分支上提交代码。
