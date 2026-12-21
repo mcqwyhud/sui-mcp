@@ -173,7 +173,10 @@ install_app() {
 
   rm -rf "$backup_app"
   log "安装完成：$COMMAND_PATH"
-  log "运行该命令即可启动 STDIO MCP 进程。"
+  log "下一步：编辑 $CONFIG_FILE，启用并配置需要连接的 Master。"
+  log "然后在本机终端执行：$COMMAND_PATH credentials set <master-id>"
+  log "将以下通用 STDIO 配置片段加入 AI 客户端的 MCP 设置（客户端配置文件位置因产品而异）："
+  print_config
 }
 
 uninstall_app() {
