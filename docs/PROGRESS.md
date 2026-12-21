@@ -102,7 +102,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] Schema 转换遇到带约束兄弟字段的 $ref 不再静默忽略；enum 与其他约束组合按类型进行交叉校验，无法安全处理的组合明确标记 unsupported。
 - [x] 修复 README 中 Windows PowerShell 部署命令的路径示例。
 - [x] 本轮只修改 sui-mcp；没有修改 Master API、DTO、权限逻辑或响应结构，因此不需要 Vue 页面/API/Store 同步调整。
-- [ ] 尚无 package-lock.json、自动化测试套件或 CI 工作流；当前环境不能访问 GitHub/npm，不能执行依赖安装、TypeScript check 或 build。
+- [ ] 仓库目前仍未提交 package-lock.json；CI 会在运行环境解析并安装依赖，后续应将经过验证的锁文件纳入版本控制以固定传递依赖版本。
 - [ ] Linux/Windows 安装升级回滚、密钥库、隐藏输入、MCP 客户端联调及真实 Master OpenAPI 覆盖均未实测。
 - [x] 第一阶段功能冻结；后续只处理验收阻断项或用户明确提出的新任务。
 
@@ -119,7 +119,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] `sui-mcp` 继续复用 OpenAPI 动态 Tool 发现；S-UI 写操作标记为高风险并要求用户确认，查询操作标记为只读。
 - [x] 更新 `docs/SUI_REMOTE_MANAGEMENT.md`，记录实现内容、错误码、超时预算和验证边界。
 - [ ] 尚未执行 `sui-core` / `sui-agent` Maven 构建与测试；`sui-master` Maven 构建/测试按约束未运行。
-- [ ] 尚未通过真实 Master `/v3/api-docs` 验证新 operation，也未验证管理员账号是否获得 `view:sui` / `edit:sui` 权限。
+- [ ] 尚未通过真实 Master `/v3/api-docs` 验证 S-UI 新 operation 是否出现在动态工具目录中；这属于接口发现与调用链验收，不进行权限体系检查。
 - [ ] 尚未实测多 Agent endpoint 定向、Agent 目标二次校验、S-UI API 操作、Broker 超时和入站同步。
 - [ ] 尚未在 MCP 客户端实际调用 `sui_refresh_tools` 并完成端到端测试。
 
