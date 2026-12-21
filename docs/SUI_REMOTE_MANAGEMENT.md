@@ -202,6 +202,38 @@ Node（总控节点）
 
 现有节点上报流程使用单向消息调用，适用于子控主动通知 Master，不适用于 MCP 发起的管理操作。
 
+**请求消息的构造方式沿用 Agent 现有的 Tooll 写法，不另造一套协议构造流程。** 已核对 `sui-agent/src/main/java/com/mcqwy/agent/util/Tooll.java` 中的 `sendNodeMsg()` 和 `reportInboundChanges()`：
+
+1. 用 `CmdInfo.getCmdInfo(module, command)` 或 `CmdInfo.of(module, command)` 构造 `CmdInfo`。
+2. 创建共享请求 DTO。
+3. 用 `BarMessageKit.createRequestMessage(cmdInfo, dto)` 创建 `RequestMessage`。
+4. 按调用方向和目标设置 `HeadMetadata`。
+5. 通过 `InvokeModuleContext` 发送。
+
+Master 端应复用相同的 `CmdInfo + BarMessageKit.createRequestMessage` 构造方式，但**不能照搬 Agent 的 `BrokerClientHelper.getInvokeModuleContext()`**：Master 应先通过目标 VPS 的 `VpsData` 取得其中保存的 Master 本地 `BrokerClient`，再从该客户端获取调用上下文。请求创建完成后，设置目标 Agent 的 `endPointClientId`，最后调用 `invokeModuleMessage(requestMessage)` 取得响应。这样既保持项目现有请求构造风格，也明确区分“请求构造”“目标寻址”和“请求/响应发送”。
+
+示意代码（管理模块/命令常量及 DTO 均为计划新增项，不代表当前源码已存在）：
+
+```java
+VpsData vpsData = room.getVpsData();
+BrokerClient brokerClient = vpsData.getClient();
+InvokeModuleContext context = brokerClient.getInvokeModuleContext();
+
+CmdInfo cmdInfo = CmdInfo.getCmdInfo(
+        CmdModule.suiManageCmd, SuiManageCmd.execute);
+SuiManageRequest request = buildRequest(targetServerId, operation, payload);
+
+RequestMessage requestMessage =
+        BarMessageKit.createRequestMessage(cmdInfo, request);
+requestMessage.getHeadMetadata().setEndPointClientId(
+        vpsData.getBrokerEndpointId());
+// userId 按 Master 现有逻辑服调用约定设置，不直接照搬 Agent 上报代码中的固定值。
+
+ResponseMessage response = context.invokeModuleMessage(requestMessage);
+```
+
+其中 `CmdModule.suiManageCmd`、`SuiManageCmd.execute`、`SuiManageRequest`、`VpsData.getBrokerEndpointId()` 是设计中的新增名称；落地时必须与最终共享协议和字段命名一致。若现有 `VpsData` 尚未保存 endpoint 标识，应在 Agent 上线事件中记录远端 `idHash`，而不是从 `VpsData.client` 推断远端连接。
+
 管理请求需要明确具备：
 
 - 请求与响应的关联能力。
