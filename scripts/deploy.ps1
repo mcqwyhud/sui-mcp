@@ -223,7 +223,10 @@ function Install-App {
     }
 
     Write-Log "安装完成：$CommandPath"
-    Write-Log "将该命令配置到 AI 客户端，即可按需启动 STDIO MCP 进程。"
+    Write-Log "下一步：编辑 $ConfigFile，启用并配置需要连接的 Master。"
+    Write-Log "然后在本机终端执行：`"$CommandPath`" credentials set <master-id>"
+    Write-Log "将以下通用 STDIO 配置片段加入 AI 客户端的 MCP 设置（客户端配置文件位置因产品而异）："
+    Print-ClientConfig
 }
 
 function Uninstall-App {
