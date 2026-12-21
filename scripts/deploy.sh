@@ -9,7 +9,7 @@ APP_DIR="$INSTALL_ROOT/app"
 RUNTIME_DIR="$INSTALL_ROOT/runtime"
 BIN_DIR="${SUI_MCP_BIN_DIR:-$HOME/.local/bin}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME"
-CONFIG_FILE="$CONFIG_DIR/masters.json"
+CONFIG_FILE="${SUI_MCP_CONFIG:-$CONFIG_DIR/masters.json}"
 COMMAND_PATH="$BIN_DIR/$APP_NAME"
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
