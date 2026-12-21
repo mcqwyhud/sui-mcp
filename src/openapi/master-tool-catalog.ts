@@ -87,7 +87,10 @@ function toolName(masterId: string, operation: ScannedOperation): string {
 
 function isDestructive(operation: ScannedOperation): boolean {
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
-  return operation.method === "delete"
+  const suiMutation = operation.operationId === "executeSuiOnVps"
+    || (operation.path.startsWith("/api/sui/") && operation.path.endsWith("/execute"));
+  return suiMutation
+    || operation.method === "delete"
     || (operation.method !== "get"
       && /(delete|remove|destroy|restart|reboot|reset|disable|revoke|permission|role|balance|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root)/i.test(semantic));
 }
@@ -137,6 +140,11 @@ function containsSensitiveSchema(
 
 function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
+  // S-UI execute API 接受有限写操作白名单，所有调用均必须经过 MCP 高风险确认。
+  if (operation.operationId === "executeSuiOnVps"
+    || (operation.path.startsWith("/api/sui/") && operation.path.endsWith("/execute"))) {
+    return true;
+  }
   if (operation.method === "delete"
     || (operation.method !== "get"
       && /(delete|remove|destroy|restart|reboot|reset|enable|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root|config|cdk|redeem|payment|deposit|withdraw|refund|charge|unlock)/i.test(semantic))
