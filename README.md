@@ -156,7 +156,7 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
   "mcpServers": {
     "sui-mcp": {
       "command": "npx",
-      "args": ["--yes", "github:mcqwyhud/sui-mcp#main"]
+      "args": ["--yes", "--allow-git=all", "github:mcqwyhud/sui-mcp#main"]
     }
   }
 }
@@ -166,12 +166,12 @@ GitHub 安装会从仓库获取源码，并通过 `prepare` 生命周期自动�
 
 Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客户端的配置入口和字段外层结构仍以其自身文档为准。对于支持 VS Code MCP 安装链接的用户，可直接打开：
 
-[在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
+[在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22--allow-git%3Dall%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
 
 首次使用前，先在本机创建 Master 配置文件：Windows 默认位于 `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux 默认位于 `~/.config/sui-mcp/masters.json`。内容可复制仓库中的 [masters.example.json](config/masters.example.json)，并替换为真实 Master 地址。然后在本机终端安全录入 Master 凭证：
 
 ```bash
-npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
+npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 ```
 
 凭证只会在本机交互式终端输入，并保存到操作系统密钥库；不要通过 AI 对话传递密码。UST CLI 仍是独立可选依赖，未安装 UST 不影响 SUI Master 工具。
