@@ -176,7 +176,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
 
 这不是 npm 公共包发布：npx 会从 GitHub 获取仓库源码，再安装依赖并执行仓库的自动编译步骤。Sui MCP 仍保持私有 npm 发布状态（`package.json` 的 `private: true` 不变），GitHub 是唯一源码分发入口。
 
-首次使用前，需要在本机交互式终端录入管理员凭证。将 `<master-id>` 替换为 `masters.json` 中已启用的 Master ID：
+首次使用前，先在本机创建 Master 配置文件。默认路径为 Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`；文件内容可从仓库的 [masters.example.json](https://github.com/mcqwyhud/sui-mcp/blob/main/config/masters.example.json) 复制，并将示例地址、名称和 `enabled` 修改为实际值。然后在本机交互式终端录入管理员凭证，将 `<master-id>` 替换为配置中已启用的 Master ID：
 
 ```bash
 npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
@@ -195,7 +195,7 @@ npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
 
 凭证录入完成后通常不需要重启 MCP；调用 `sui_refresh_tools` 即可刷新工具目录。如果客户端无法热重载工具，则按客户端要求重新连接 MCP Server。
 
-## 8. 常见问题
+## 9. 常见问题
 
 ### 客户端提示找不到 command
 
@@ -228,7 +228,7 @@ npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
 
 不能。Master URL 是 MCP 访问的后端地址，不是 MCP Server 的连接地址。STDIO 模式还需要本机启动命令和配置路径。当前版本不提供远程 HTTP MCP URL。
 
-## 9. 支持边界
+## 10. 支持边界
 
 - 支持标准 MCP STDIO 客户端；具体客户端版本是否正确实现 MCP 能力，仍以该客户端的兼容性为准。
 - Sui MCP 不绑定任何一家 AI 厂商，不需要为每个客户端开发单独的业务 API。
