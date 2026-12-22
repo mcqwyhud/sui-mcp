@@ -302,3 +302,19 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 - [ ] JetBrains AI Assistant：配置、工具发现、只读调用、写操作确认。
 
 清单会随着官方客户端文档和实测结果更新。未完成实测前，不将“协议可接入”宣传为“已适配/已验证”。
+
+
+## 12. 可选：安装 SUI Infrastructure Skill
+
+Sui MCP 的 MCP 工具可以独立使用。若 AI 客户端还支持标准 Agent Skills，可额外安装仓库中的 [SUI Infrastructure Skill](../skills/sui-infrastructure/SKILL.md)，让 AI 更准确地理解 UST、SUI Master、子控以及 VPS、住宅 IP、入站/出站/路由之间的关系。
+
+该 Skill 是客户端侧的指导文档，不是 MCP Server 插件，也不会增加服务端工具、权限或 API。它不绑定 Goose、Claude Code、Codex 或其他特定客户端。
+
+通用安装原则：
+
+1. 获取 Sui MCP 仓库源码，或单独取得 `skills/sui-infrastructure/` 目录。
+2. 按 AI 客户端当前版本的 Agent Skills 文档，将该目录放入其支持的 Skills 目录，或通过客户端提供的导入方式添加。
+3. 确认客户端已加载该 Skill；然后按本教程配置并连接 Sui MCP。
+4. 如果客户端不支持 Agent Skills，跳过本节即可，MCP 工具仍可独立工作。
+
+不要假设所有客户端使用相同的 Skills 目录、自动发现规则或热加载方式。以客户端官方文档为准。Skill 中的操作建议也必须服从当前 MCP 实际暴露的工具、实时输入 Schema、UST 配置和 Master 权限；缺少工具时不能通过 Skill 虚构执行能力。
