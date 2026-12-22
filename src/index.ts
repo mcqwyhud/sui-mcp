@@ -9,6 +9,7 @@ import { SystemCredentialStore } from "./credentials/keyring-credential-store.js
 import { runCredentialCommand } from "./credentials/credential-cli.js";
 import { MasterHttpClient } from "./http/master-http-client.js";
 import { MasterToolCatalog } from "./openapi/master-tool-catalog.js";
+import { UstToolCatalog } from "./ust/ust-tool-catalog.js";
 
 function isMissingFile(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error
@@ -32,17 +33,19 @@ async function main(): Promise<void> {
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
   const http = new MasterHttpClient(registry, auth);
-  const catalog = new MasterToolCatalog(registry, http);
+  const masterCatalog = new MasterToolCatalog(registry, http);
+  const ustCatalog = new UstToolCatalog();
 
-  // 尽早加载工具目录；缺少凭证时保留状态工具，允许用户先完成本机凭证配置。
-  await catalog.refresh();
+  // Master 工具按 OpenAPI 动态加载；UST 工具独立注册，UST 未安装不影响 SUI Master 工具。
+  await masterCatalog.refresh();
 
   function createServer(): McpServer {
     const server = new McpServer({
       name: "sui-mcp",
-      version: "0.1.0"
+      version: "0.2.0"
     });
-    catalog.register(server);
+    masterCatalog.register(server);
+    ustCatalog.register(server);
     return server;
   }
 
