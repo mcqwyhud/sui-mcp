@@ -166,7 +166,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
   "mcpServers": {
     "sui-mcp": {
       "command": "npx",
-      "args": ["--yes", "github:mcqwyhud/sui-mcp#main"]
+      "args": ["--yes", "--allow-git=all", "github:mcqwyhud/sui-mcp#main"]
     }
   }
 }
@@ -179,7 +179,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
 首次使用前，先在本机创建 Master 配置文件。默认路径为 Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`；文件内容可从仓库的 [masters.example.json](https://github.com/mcqwyhud/sui-mcp/blob/main/config/masters.example.json) 复制，并将示例地址、名称和 `enabled` 修改为实际值。然后在本机交互式终端录入管理员凭证，将 `<master-id>` 替换为配置中已启用的 Master ID：
 
 ```bash
-npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
+npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 ```
 
 密码只在本机终端隐藏输入，并保存到操作系统密钥库。不能在 AI 聊天中提供密码。UST CLI 是可选的独立程序；若未安装，UST 工具会提示不可用，不影响 Master 工具。
