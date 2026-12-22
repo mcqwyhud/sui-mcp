@@ -157,7 +157,34 @@ Windows 的 `command` 应使用部署脚本输出的 `sui-mcp.cmd` 完整路径�
 
 Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件，避免覆盖用户现有配置或误写入不兼容格式。它提供稳定的通用配置片段，客户端特定的导入步骤由各客户端自己的设置界面/文档决定。
 
-## 7. 首次连接和刷新工具
+## 7. 不克隆仓库，直接从 GitHub 启动
+
+如果 AI 客户端支持标准 MCP STDIO，并且本机已安装 Node.js 24 或更高版本，可以直接使用 GitHub 仓库作为启动来源，不需要先手动下载/克隆源码：
+
+```json
+{
+  "mcpServers": {
+    "sui-mcp": {
+      "command": "npx",
+      "args": ["--yes", "github:mcqwyhud/sui-mcp#main"]
+    }
+  }
+}
+```
+
+把这段配置按客户端要求加入 MCP Server 设置。客户端若支持导入 MCP 配置，可直接导入；否则由客户端设置界面填写 command 和 args。VS Code 支持安装链接，可从项目 README 的“在 VS Code 中添加 Sui MCP”入口启动安装确认。
+
+这不是 npm 公共包发布：npx 会从 GitHub 获取仓库源码，再安装依赖并执行仓库的自动编译步骤。Sui MCP 仍保持私有 npm 发布状态（`package.json` 的 `private: true` 不变），GitHub 是唯一源码分发入口。
+
+首次使用前，需要在本机交互式终端录入管理员凭证。将 `<master-id>` 替换为 `masters.json` 中已启用的 Master ID：
+
+```bash
+npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
+```
+
+密码只在本机终端隐藏输入，并保存到操作系统密钥库。不能在 AI 聊天中提供密码。UST CLI 是可选的独立程序；若未安装，UST 工具会提示不可用，不影响 Master 工具。
+
+## 8. 首次连接和刷新工具
 
 保存客户端配置后，按该客户端要求重启 MCP 连接或重启客户端。连接成功后：
 
