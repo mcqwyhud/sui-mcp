@@ -132,3 +132,16 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 已确认子控 `Tooll.sendNodeMsg()` / `reportInboundChanges()` 直接上报 `SuiDataHolder` 中的 Core `Inbound` 对象；S-UI `metadata` 通过 Core `Inbound.setMetadata(JsonNode)` 保存为 `metadataJson`，可进入现有 Protobuf 上报链路，不需要额外新增消息字段。
 - [ ] 尚未使用真实 Master `/v3/api-docs` 执行 `sui_refresh_tools` 并确认 Node operation 的最终 Tool Schema；需要完成运行时验收。
 - [ ] 仍未执行 npm 依赖安装、TypeScript check/build 或 MCP 客户端联调；按项目开发约定，等待用户明确授权后再执行。
+
+
+## UST 通用工具接入（2026-12-22）
+
+- [x] 对照 `unified-service-tool` 的 `docs/TOOL_CONTRACT.md`、CLI 和 Tool Handler 实现确认调用契约；不修改 UST 仓库。
+- [x] 新增 `src/ust/ust-tool-catalog.ts`，通过本机 UST CLI 子进程调用，不增加 HTTP 服务或常驻进程。
+- [x] 注册供应商/能力发现、通用采购/采购状态、资源查询、续费/续费状态、释放/释放状态及任意供应商只读工作流调用工具。
+- [x] 采购、续费、释放请求不按 VPS/域名/住宅 IP 写死字段，完整 JSON 请求交由 UST Tool Handler 校验。
+- [x] 保留 UST 专用写操作入口；`provider.call` 仅用于 UST 配置中标记为 read 的工作流。
+- [x] MCP 通过 `UST_BIN` 选择 CLI；继承 `UST_CONFIG_DIR` 和 `UST_DB_PATH`，不复制供应商凭证。
+- [x] 子进程执行禁用 Shell，设置 120 秒超时、1 MiB 输入和 8 MiB 输出上限；超时错误提示写操作结果可能未知。
+- [ ] 尚未执行 TypeScript 检查、构建或测试；按仓库开发约定，等待用户明确授权。
+- [ ] 尚未在安装 UST CLI 和真实供应商配置的环境执行 MCP 联调；尚未验证所有 UST 操作的实际输入输出。
