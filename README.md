@@ -35,6 +35,7 @@ MCP 服务读取每个已配置 Master 的 OpenAPI 文档，筛选符合条件�
 - [开发规范](docs/DEVELOPMENT.md)
 - [开发进度](docs/PROGRESS.md)
 - [通用 AI 客户端接入教程](docs/CLIENT_SETUP.md)
+- [AI 客户端兼容性清单](docs/CLIENT_SETUP.md#11-主流-ai-客户端兼容性清单)
 
 ## 当前状态
 
