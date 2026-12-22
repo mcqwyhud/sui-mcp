@@ -168,7 +168,7 @@ Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客�
 
 [在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
 
-首次使用前仍需在本机终端安全录入 Master 凭证。配置好 `masters.json` 后执行：
+首次使用前，先在本机创建 Master 配置文件：Windows 默认位于 `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux 默认位于 `~/.config/sui-mcp/masters.json`。内容可复制仓库中的 [masters.example.json](config/masters.example.json)，并替换为真实 Master 地址。然后在本机终端安全录入 Master 凭证：
 
 ```bash
 npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
