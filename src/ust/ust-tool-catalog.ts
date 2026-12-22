@@ -155,7 +155,7 @@ function requireWriteConfirmation(extra: any, operation: string, preview: unknow
     inputRequests: {
       ust_write_confirmation: inputRequired.elicit({
         message: "UST 高影响操作确认\n操作：" + operation
-          + "\n请求参数：\n" + JSON.stringify(preview, null, 2)
+          + "\n请求参数：\n" + JSON.stringify(redactUstInput(preview), null, 2)
           + "\n\n只有在你明确同意执行此操作时才选择确认。",
         requestedSchema: schema
       })
