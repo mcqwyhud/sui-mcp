@@ -90,3 +90,13 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 能力报告可以包含 operationId、HTTP 方法/路径模板、工具名和排除/不支持原因，但不得包含 Token、密码、秘密配置值或用户数据。
 
 涉及安全的配置变更可以被审计，但审计记录不能包含秘密值。
+
+
+## 10. UST 子进程边界
+
+- UST CLI 路径默认使用 PATH 中的 `ust`，可通过可信本机环境变量 `UST_BIN` 指定；MCP Tool 参数不能指定可执行文件路径、工作目录、环境变量或 Shell 命令。
+- 使用 Node.js `spawn` 并固定参数数组，`shell: false`；请求 JSON 通过标准输入传递，不拼接命令字符串或临时文件路径。
+- UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
+- UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
+- 采购、续费、释放分别调用 UST 专用 Tool ID，不得经 `provider.call` 绕过 UST 业务层。通用 `provider.call` 只允许 UST 自身接受的只读工作流。
+- UST 的幂等键和 result_unknown 语义必须由调用方保留；超时后先查询对应状态，不自动重放写操作。
