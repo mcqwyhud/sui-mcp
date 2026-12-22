@@ -205,3 +205,17 @@ Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST 
 采购、续费和释放的请求体遵循 UST 的 JSON Tool Contract，不在 MCP 中为 VPS、域名、住宅 IP 或供应商分别建模。新增供应商或服务类别只需更新 UST 配置。采购、续费和释放通过 MCP `input_required` 向客户端请求单独确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用写工具继续负责幂等、资源身份校验及 result_unknown 保护；只读 `provider.call` 不能执行写工作流。
 
 UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的现有工具。MCP 对 UST 子进程使用无 Shell 参数调用、输入/输出大小限制和执行超时；超时写操作结果可能未知，必须先查询状态再决定后续动作。
+
+
+## Agent Skill（客户端无关）
+
+仓库提供标准 Agent Skills 格式的基础设施技能：[`skills/sui-infrastructure/SKILL.md`](skills/sui-infrastructure/SKILL.md)。
+
+该 Skill 为支持 Agent Skills 的 AI 客户端提供 SUI/UST 领域知识和操作约束，覆盖外部资源、VPS/子控、住宅 IP 出站、入站/出站/路由、节点同步、用户分配以及安全确认。它不依赖 Goose 或任何单一客户端，也不会增加 MCP 工具或绕过现有权限。
+
+使用方式：
+- 支持 Agent Skills 的客户端：按客户端自身的 Skills 文档，将仓库中的 `skills/sui-infrastructure/` 目录安装/链接到其 Skills 搜索路径。
+- 仅支持 MCP、不支持 Agent Skills 的客户端：仍可正常使用 Sui MCP 工具；不会自动获得该 Skill 的额外领域指导。
+- Skill 与 MCP 工具是互补关系：工具负责实际执行，Skill 负责指导 AI 正确发现和组合现有工具。执行能力始终以当前 MCP 工具列表、实时 Schema、UST 配置和 Master 权限为准。
+
+Skill 文件采用通用 `SKILL.md` 格式，不包含客户端专有配置。不同客户端的安装路径和自动发现机制可能不同，请遵循对应客户端文档。
