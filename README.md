@@ -144,3 +144,31 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 5. 重启/刷新 AI 客户端连接，并调用 `sui_master_status`、`sui_refresh_tools`。
 
 **注意：** 仅向 AI 客户端提供 GitHub 仓库地址或 Master API 地址，不会自动建立 MCP 连接。STDIO MCP 必须安装在 AI 客户端能够启动本地进程的机器上。远程 HTTP MCP 尚未实现。
+
+
+## UST 通用服务工具
+
+Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST CLI 子进程调用协议无关 Tool Handler，不连接 Sui Master 代理接口，也不启动 UST HTTP 服务或常驻进程。
+
+设置 UST 可执行文件路径（可选）：
+
+- 默认从当前进程 PATH 查找 `ust`。
+- 如需指定路径，可设置环境变量 `UST_BIN`。
+- UST 自己通过 `UST_CONFIG_DIR`、`UST_DB_PATH` 管理配置、供应商凭证和幂等数据库；Sui MCP 原样继承这些环境变量，不复制或保存 UST 密钥。
+
+新增 MCP 工具：
+
+| 工具 | 能力 |
+| --- | --- |
+| `ust_status` | 检查 CLI 版本及可用状态 |
+| `ust_list_providers` | 列出全部已配置供应商及操作 |
+| `ust_list_capabilities` | 列出全部服务能力类别 |
+| `ust_purchase` / `ust_purchase_status` | 通用采购及状态查询 |
+| `ust_get_resource` | 查询任意类别资源 |
+| `ust_renew_resource` / `ust_renew_status` | 通用续费及状态查询 |
+| `ust_release_resource` / `ust_release_status` | 通用释放及状态查询 |
+| `ust_provider_call` | 调用供应商任意已配置只读工作流 |
+
+采购、续费和释放的请求体遵循 UST 的 JSON Tool Contract，不在 MCP 中为 VPS、域名、住宅 IP 或供应商分别建模。新增供应商或服务类别只需更新 UST 配置。写操作需要调用方明确传入 `confirmed: true`；该字段是 MCP 的执行门槛，不能替代业务场景中的用户确认。UST 的专用写工具继续负责幂等、资源身份校验及 result_unknown 保护；只读 `provider.call` 不能执行写工作流。
+
+UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的现有工具。MCP 对 UST 子进程使用无 Shell 参数调用、输入/输出大小限制和执行超时；超时写操作结果可能未知，必须先查询状态再决定后续动作。
