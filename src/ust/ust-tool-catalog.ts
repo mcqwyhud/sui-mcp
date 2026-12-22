@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { z } from "zod";
+import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -128,6 +129,30 @@ function failure(error: unknown) {
 
 const objectInput = z.record(z.string(), z.unknown());
 
+function requireWriteConfirmation(extra: any, operation: string, preview: unknown): true | ReturnType<typeof inputRequired> | ReturnType<typeof failure> {
+  const schema = z.object({ confirm: z.boolean().meta({ title: "确认执行" }) });
+  const prior = inputResponse(extra.mcpReq.inputResponses, "ust_write_confirmation");
+  if (prior.kind === "elicit" && prior.action !== "accept") {
+    return failure(new Error("用户取消或拒绝确认，" + operation + "未执行。"));
+  }
+  const accepted = acceptedContent(extra.mcpReq.inputResponses, "ust_write_confirmation", schema);
+  if (accepted?.confirm === true) return true;
+  if (prior.kind === "elicit" && prior.action === "accept") {
+    return failure(new Error("用户未勾选确认，" + operation + "未执行。"));
+  }
+  return inputRequired({
+    inputRequests: {
+      ust_write_confirmation: inputRequired.elicit({
+        message: "UST 高影响操作确认\n操作：" + operation
+          + "\n请求参数：\n" + JSON.stringify(preview, null, 2)
+          + "\n\n只有在你明确同意执行此操作时才选择确认。",
+        requestedSchema: schema
+      })
+    }
+  });
+}
+
+
 export class UstToolCatalog {
   readonly #cli: UstCliClient;
 
@@ -169,12 +194,10 @@ export class UstToolCatalog {
     server.registerTool("ust_purchase", {
       title: "通过 UST 采购服务",
       description: "调用 UST purchase 业务工具采购任意已配置类别的服务。可采购 VPS、域名、住宅 IP 或其他服务。执行前必须由用户明确确认；请提供稳定的 idempotency_key。采购超时或结果未知时先调用 ust_purchase_status 查询，不要直接重试。",
-      inputSchema: z.object({
-        request: objectInput,
-        confirmed: z.boolean().describe("用户已明确确认本次采购及其费用/数量")
-      })
-    }, async ({ request, confirmed }) => {
-      if (confirmed !== true) return failure(new Error("采购未执行：需要用户明确确认。"));
+      inputSchema: z.object({ request: objectInput })
+    }, async ({ request }, extra) => {
+      const confirmation = requireWriteConfirmation(extra, "采购", request);
+      if (confirmation !== true) return confirmation;
       try { return result(await this.#cli.call("purchase", request)); }
       catch (error) { return failure(error); }
     });
@@ -200,12 +223,10 @@ export class UstToolCatalog {
     server.registerTool("ust_renew_resource", {
       title: "续费 UST 资源",
       description: "续费任意已配置续费工作流的资源。执行前必须由用户明确确认，并提供稳定的 idempotency_key。结果未知时先查询续费状态，不要直接重试。",
-      inputSchema: z.object({
-        request: objectInput,
-        confirmed: z.boolean().describe("用户已明确确认本次续费及其费用")
-      })
-    }, async ({ request, confirmed }) => {
-      if (confirmed !== true) return failure(new Error("续费未执行：需要用户明确确认。"));
+      inputSchema: z.object({ request: objectInput })
+    }, async ({ request }, extra) => {
+      const confirmation = requireWriteConfirmation(extra, "续费", request);
+      if (confirmation !== true) return confirmation;
       try { return result(await this.#cli.call("resource.renew", request)); }
       catch (error) { return failure(error); }
     });
@@ -222,12 +243,10 @@ export class UstToolCatalog {
     server.registerTool("ust_release_resource", {
       title: "释放 UST 资源",
       description: "释放或删除指定资源。该操作不可逆；执行前必须由用户明确确认，并提供精确 provider_id、resource_id 和 idempotency_key。结果未知时先查询释放状态，不要直接重试。",
-      inputSchema: z.object({
-        request: objectInput,
-        confirmed: z.boolean().describe("用户已明确确认释放这个精确资源")
-      })
-    }, async ({ request, confirmed }) => {
-      if (confirmed !== true) return failure(new Error("资源未释放：需要用户明确确认。"));
+      inputSchema: z.object({ request: objectInput })
+    }, async ({ request }, extra) => {
+      const confirmation = requireWriteConfirmation(extra, "释放资源（不可逆）", request);
+      if (confirmation !== true) return confirmation;
       try { return result(await this.#cli.call("resource.release", request)); }
       catch (error) { return failure(error); }
     });
