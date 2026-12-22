@@ -129,6 +129,17 @@ function failure(error: unknown) {
 
 const objectInput = z.record(z.string(), z.unknown());
 
+function redactUstInput(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactUstInput);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key,
+    /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(key)
+      ? "[已隐藏]"
+      : redactUstInput(item)
+  ]));
+}
+
 function requireWriteConfirmation(extra: any, operation: string, preview: unknown): true | ReturnType<typeof inputRequired> | ReturnType<typeof failure> {
   const schema = z.object({ confirm: z.boolean().meta({ title: "确认执行" }) });
   const prior = inputResponse(extra.mcpReq.inputResponses, "ust_write_confirmation");
