@@ -150,7 +150,7 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 
 ## 从 GitHub 直接安装到 AI 客户端
 
-无需发布 npm 包，也无需先手动克隆仓库。支持 MCP STDIO 的客户端可以通过本机 Node.js 的 `npx` 从 GitHub 获取并启动 Sui MCP（前提是本机已安装 Git，且 Git 凭证有权读取此私有仓库）：
+无需发布 npm 包，也无需先手动克隆仓库。由于 Sui MCP 仓库现已公开，支持 MCP STDIO 的客户端可以通过本机 Node.js 的 `npx` 从 GitHub 获取并启动 Sui MCP；本机只需安装 Node.js 24 或更高版本及 Git，无需配置该仓库的 GitHub 私有仓库访问权限：
 
 ```json
 {
@@ -163,7 +163,7 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 }
 ```
 
-GitHub 安装会由本机 Git 获取源码，并通过 `prepare` 生命周期自动编译；npm 只负责安装 GitHub 源码及其依赖，**Sui MCP 本身没有发布到公共 npm**。当前仓库为私有仓库，本机 Git 必须已经配置有权访问仓库的凭证；AI 客户端的云端 GitHub 连接不会自动传递给本机 Git。仓库仍保持 `private: true`。运行环境需要 Node.js 24 或更高版本及 Git。
+GitHub 安装会由本机 Git 获取公开源码，并通过 `prepare` 生命周期自动编译；npm 只负责安装 GitHub 源码及其依赖，**Sui MCP 本身没有发布到公共 npm**。仓库的 GitHub 可见性为 Public，因此无需 GitHub 登录或私有仓库访问权限。`package.json` 中的 `private: true` 是 npm 包发布保护设置，与 GitHub 仓库的 Public 可见性无关；它用于防止误发布到 npm。运行环境需要 Node.js 24 或更高版本及 Git。
 
 Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客户端的配置入口和字段外层结构仍以其自身文档为准。对于支持 VS Code MCP 安装链接的用户，可直接打开：
 
