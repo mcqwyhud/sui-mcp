@@ -189,3 +189,24 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 7. 远程 Streamable HTTP 不属于第一阶段；未来确有远程常驻接入需求时，再单独设计认证和网络安全边界。文件上传、下载和预览明确不在项目计划内。
 
 当前代码已支持多个 Master 的独立地址、凭证、OpenAPI 快照和工具命名空间。验证阶段先用单个 Master 完成端到端核验，再验证多 Master 隔离与并发；这属于验证顺序，不代表多 Master 功能尚未实现。
+
+
+## 10. UST 通用工具适配
+
+Sui MCP 可选地桥接本机 Unified Service Tool。调用链为：
+
+`AI 客户端 → Sui MCP → UST CLI 子进程 → UST Tool Handler → Provider Runtime → 供应商 API`
+
+该链路与 Sui Master OpenAPI 工具目录并列，不经过 Master HTTP API。UST 不需要 MCP 协议实现、HTTP Server 或常驻 Worker。MCP 通过 `spawn(command, args, { shell: false })` 启动一次 CLI 调用，JSON 请求通过 stdin 的 `-` 参数传入。
+
+UST MCP 工具覆盖其稳定 Tool Contract：
+
+- `providers list`、`capabilities list` 用于发现供应商和服务能力；
+- `purchase`、`purchase.get`、`resource.get`、`resource.renew`、`resource.renew.get`、`resource.release`、`resource.release.get` 调用专用业务工具；
+- `provider.call` 调用供应商目录中任意 `effect: read` 工作流。
+
+采购、续费和释放的 JSON 输入由 UST 契约负责校验；MCP 不按 VPS、域名、住宅 IP 或供应商创建专用代码。供应商操作清单由 `providers list` 返回，任意只读 workflow 通过通用 `ust_provider_call` 暴露。写操作不能借 `provider.call` 绕过 UST 的幂等、资源身份和结果未知保护。
+
+UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 仅继承 `UST_CONFIG_DIR`、`UST_DB_PATH` 等运行环境变量，不读取或保存供应商密钥。可用 `UST_BIN` 指定 CLI 路径；默认从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
+
+UST 子进程设置 120 秒超时、1 MiB 输入上限和 8 MiB 输出上限。超时或进程异常不能证明写操作未发生；调用方应使用幂等键查询状态，不能自动重放。
