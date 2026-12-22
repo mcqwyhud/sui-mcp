@@ -159,7 +159,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
 
 ## 7. 不克隆仓库，直接从 GitHub 启动
 
-如果 AI 客户端支持标准 MCP STDIO，并且本机已安装 Node.js 24 或更高版本、Git，且本机 Git 凭证已获准访问此私有 GitHub 仓库，可以直接使用 GitHub 仓库作为启动来源，不需要先手动下载/克隆源码：
+如果 AI 客户端支持标准 MCP STDIO，并且本机已安装 Node.js 24 或更高版本及 Git，可以直接使用现已公开的 GitHub 仓库作为启动来源，不需要先手动下载/克隆源码，也不需要配置 GitHub 私有仓库访问权限：
 
 ```json
 {
@@ -174,7 +174,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
 
 把这段配置按客户端要求加入 MCP Server 设置。客户端若支持导入 MCP 配置，可直接导入；否则由客户端设置界面填写 command 和 args。VS Code 支持安装链接，可从项目 README 的“在 VS Code 中添加 Sui MCP”入口启动安装确认。
 
-这不是 npm 公共包发布：npx 会从 GitHub 获取仓库源码，再安装依赖并执行仓库的自动编译步骤。Sui MCP 仍保持私有 npm 发布状态（`package.json` 的 `private: true` 不变），GitHub 是唯一源码分发入口。
+这不是 npm 公共包发布：npx 会从公开 GitHub 仓库获取源码，再安装依赖并执行仓库的自动编译步骤。Sui MCP 仍不发布到 npm；`package.json` 的 `private: true` 是 npm 发布保护设置，与 GitHub 仓库的 Public 可见性无关。GitHub 是源码分发入口。
 
 首次使用前，先在本机创建 Master 配置文件。默认路径为 Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`；文件内容可从仓库的 [masters.example.json](https://github.com/mcqwyhud/sui-mcp/blob/main/config/masters.example.json) 复制，并将示例地址、名称和 `enabled` 修改为实际值。然后在本机交互式终端录入管理员凭证，将 `<master-id>` 替换为配置中已启用的 Master ID：
 
@@ -276,7 +276,7 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 ### 兼容性注意事项
 
-1. 本项目当前是本地 STDIO Server。客户端必须在运行环境中能够启动 `command` 指定的本机进程，并具备 Node.js 24+、Git 和访问私有 GitHub 仓库的 Git 凭证（使用 GitHub 直接启动方式时）。
+1. 本项目当前是本地 STDIO Server。客户端必须在运行环境中能够启动 `command` 指定的本机进程，并具备 Node.js 24+ 和 Git（使用 GitHub 直接启动方式时）；仓库公开后，无需私有 GitHub 仓库访问凭证。
 2. GitHub 直接启动是通用的本机命令启动方式，不是所有客户端都提供的原生“输入仓库地址即可安装”功能。只有客户端支持配置本地 STDIO 命令时，才能使用该方式；VS Code 安装链接属于单独的客户端入口。
 3. 各客户端的配置根字段并不统一。不要把 `mcpServers` 示例直接复制到使用 `servers`、`context_servers`、YAML 或 TOML 的客户端配置中。
 4. Sui MCP 的高风险写操作使用 MCP elicitation/input-required 确认。客户端若不支持相应确认交互，写操作应按失败关闭处理；只读工具是否可用不受此限制。需要逐客户端实测确认弹窗/拒绝/取消行为。
