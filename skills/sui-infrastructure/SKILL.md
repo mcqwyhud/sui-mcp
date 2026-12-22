@@ -11,7 +11,7 @@ description: 使用 SUI-MCP 管理 SUI Master 集群及通过 UST 管理外部�
 
 SUI-MCP 与 AI 客户端品牌无关。不要假设用户使用某个特定客户端、Agent 运行环境、扩展格式或厂商专属工作流。
 
-系统分为三个职责 영역：
+系统分为三个职责领域：
 
 1. **UST（Unified Service Tool，统一服务工具）：** 发现已配置的服务供应商和能力，并管理 VPS、域名、住宅 IP 等外部资源及供应商定义的其他产品。UST 是由 SUI-MCP 按需调用的命令行工具，不是常驻 HTTP 服务。
 2. **SUI Master（总控）：** 管理 SUI 控制平面，包括已注册的集群节点、用户、权限，以及当前 OpenAPI 文档实际公开的其他总控业务数据。
