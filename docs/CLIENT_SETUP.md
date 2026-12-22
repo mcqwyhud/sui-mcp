@@ -234,3 +234,71 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 - Sui MCP 不绑定任何一家 AI 厂商，不需要为每个客户端开发单独的业务 API。
 - 客户端配置文件路径、UI、导入格式和重载行为属于客户端自身差异。
 - 当前不支持远程 Streamable HTTP；未来若增加，将另行设计认证、TLS、Origin/Host 校验和速率限制。
+
+## 11. 主流 AI 客户端兼容性清单
+
+本清单按公开官方文档整理，记录客户端是否提供本地 MCP STDIO 接入方式。**“协议可接入”不等于 Sui MCP 已在该客户端完成实机测试。** 截至 2026-12-22，Sui MCP 尚未对下列客户端逐一完成端到端验收。
+
+状态定义：
+
+- **协议可接入**：客户端官方文档明确提供本地 MCP / STDIO Server 配置能力，原则上可启动 Sui MCP。
+- **待实测**：尚未在该客户端验证 Sui MCP 启动、工具发现、工具调用和确认交互。
+- **配置需适配**：客户端配置结构与通用 `mcpServers` 示例不同，需要按客户端格式转换。
+- **不支持当前传输**：客户端入口仅支持远程 HTTP，或无法启动本地 STDIO；不能直接连接当前版本。
+
+| AI 客户端 | MCP STDIO | 配置方式/入口 | Sui MCP 实测 |
+| --- | --- | --- | --- |
+| Claude Desktop | 协议可接入 | Developer 设置中的配置文件，使用 `mcpServers` | 待实测 |
+| Claude Code | 协议可接入 | `claude mcp add` 或项目/用户配置 | 待实测 |
+| Visual Studio Code + GitHub Copilot | 协议可接入 | MCP Servers 安装界面；新 Copilot harness 使用 `mcpServers` 配置 | 待实测 |
+| Cursor | 协议可接入 | MCP 设置界面或 `.cursor/mcp.json` | 待实测 |
+| Windsurf / Devin Desktop | 协议可接入 | MCP 设置或本地 `mcp_config.json` | 待实测 |
+| Cline | 协议可接入 | MCP Servers 面板或 CLI 配置，使用 `mcpServers` | 待实测 |
+| Roo Code | 协议可接入 | MCP 设置或全局/项目配置 | 待实测 |
+| Continue | 协议可接入 | Agent 模式；`.continue/mcpServers/` YAML 配置，也可放入 JSON MCP 配置 | 待实测 |
+| Zed | 协议可接入 | Settings → AI → MCP Servers；使用 `context_servers` | 待实测 |
+| Gemini CLI | 协议可接入 | `gemini mcp add` 或 `~/.gemini/settings.json` | 待实测 |
+| OpenAI Codex CLI / IDE | 协议可接入 | Codex MCP 配置/命令行；配置格式与通用 JSON 示例不同 | 待实测 |
+| OpenCode | 协议可接入 | `opencode.json` 的 `mcp` 配置；本地命令以数组形式填写 | 待实测 |
+| JetBrains AI Assistant | 协议可接入 | Settings → Tools → AI Assistant → MCP | 待实测 |
+
+官方资料入口：
+
+- [MCP 官方客户端列表](https://modelcontextprotocol.io/clients)：各客户端 MCP 功能支持情况。
+- [Claude Code MCP](https://docs.anthropic.com/en/docs/claude-code/mcp)：Claude Code 的 MCP 添加与管理。
+- [VS Code MCP 配置参考](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)：Copilot harness 配置格式、STDIO 字段及配置位置。
+- [Cursor MCP 文档](https://docs.cursor.com/context/mcp)：Cursor MCP 配置。
+- [Windsurf MCP 文档](https://docs.windsurf.com/windsurf/cascade/mcp)：Windsurf 本地/远程 MCP 配置。
+- [Cline MCP 文档](https://docs.cline.bot/mcp/mcp-overview)：Cline 本地 STDIO 和远程 MCP 配置。
+- [Continue MCP 文档](https://docs.continue.dev/customize/deep-dives/mcp)：Continue Agent 模式及 STDIO 配置。
+- [Zed MCP 文档](https://zed.dev/docs/ai/mcp)：Zed 本地 Server 配置及动态工具列表更新说明。
+- [OpenAI Agents API MCP 文档](https://developers.openai.com/api/docs/guides/agents-api/tools/mcp)：OpenAI Agents API 的 HTTP/STDIO MCP 连接；这不代表 ChatGPT 网页版可直接启动本地 STDIO 进程。
+
+### 兼容性注意事项
+
+1. 本项目当前是本地 STDIO Server。客户端必须在运行环境中能够启动 `command` 指定的本机进程，并具备 Node.js 24+、Git 和访问私有 GitHub 仓库的 Git 凭证（使用 GitHub 直接启动方式时）。
+2. GitHub 直接启动是通用的本机命令启动方式，不是所有客户端都提供的原生“输入仓库地址即可安装”功能。只有客户端支持配置本地 STDIO 命令时，才能使用该方式；VS Code 安装链接属于单独的客户端入口。
+3. 各客户端的配置根字段并不统一。不要把 `mcpServers` 示例直接复制到使用 `servers`、`context_servers`、YAML 或 TOML 的客户端配置中。
+4. Sui MCP 的高风险写操作使用 MCP elicitation/input-required 确认。客户端若不支持相应确认交互，写操作应按失败关闭处理；只读工具是否可用不受此限制。需要逐客户端实测确认弹窗/拒绝/取消行为。
+5. Master OpenAPI 工具目录可动态刷新，但客户端是否即时更新工具列表取决于它对 MCP `tools/list_changed` 的处理；不支持自动更新时，需要重连 MCP Server。
+6. ChatGPT 网页版自定义 MCP Server 当前采用远程 HTTPS / Secure MCP Tunnel 接入方式，不等同于本地 STDIO。由于本项目尚未提供 Streamable HTTP 入口，不能将 ChatGPT 网页版列为当前版本可直接接入的客户端。OpenAI Agents API 的 STDIO 能力属于开发者 API 运行环境，不代表 ChatGPT 用户界面支持本地命令配置。
+
+### 实测验收记录
+
+以下项目只有完成真实客户端连接后才能改为“已验证”：
+
+- [ ] Claude Desktop：启动、状态查询、工具发现、只读调用、写操作确认。
+- [ ] Claude Code：启动、状态查询、工具发现、只读调用、写操作确认。
+- [ ] VS Code + GitHub Copilot：安装链接/手动配置、工具发现、只读调用、写操作确认。
+- [ ] Cursor：配置、工具发现、只读调用、写操作确认。
+- [ ] Windsurf：配置、工具发现、只读调用、写操作确认。
+- [ ] Cline：配置、工具发现、只读调用、写操作确认。
+- [ ] Roo Code：配置、工具发现、只读调用、写操作确认。
+- [ ] Continue：Agent 模式配置、工具发现、只读调用、写操作确认。
+- [ ] Zed：配置、动态工具列表刷新、只读调用、写操作确认。
+- [ ] Gemini CLI：配置、工具发现、只读调用、写操作确认。
+- [ ] OpenAI Codex CLI / IDE：配置、工具发现、只读调用、写操作确认。
+- [ ] OpenCode：配置、工具发现、只读调用、写操作确认。
+- [ ] JetBrains AI Assistant：配置、工具发现、只读调用、写操作确认。
+
+清单会随着官方客户端文档和实测结果更新。未完成实测前，不将“协议可接入”宣传为“已适配/已验证”。
