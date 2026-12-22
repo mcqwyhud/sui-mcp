@@ -146,6 +146,38 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 **注意：** 仅向 AI 客户端提供 GitHub 仓库地址或 Master API 地址，不会自动建立 MCP 连接。STDIO MCP 必须安装在 AI 客户端能够启动本地进程的机器上。远程 HTTP MCP 尚未实现。
 
 
+
+## 从 GitHub 直接安装到 AI 客户端
+
+无需发布 npm 包，也无需先手动克隆仓库。支持 MCP STDIO 的客户端可以通过本机 Node.js 的 `npx` 从 GitHub 获取并启动 Sui MCP：
+
+```json
+{
+  "mcpServers": {
+    "sui-mcp": {
+      "command": "npx",
+      "args": ["--yes", "github:mcqwyhud/sui-mcp#main"]
+    }
+  }
+}
+```
+
+GitHub 安装会从仓库获取源码，并通过 `prepare` 生命周期自动编译；npm 只负责下载 GitHub 源码及其依赖，**Sui MCP 本身没有发布到公共 npm**。仓库仍保持 `private: true`，源代码仍以 GitHub 仓库为准。运行环境需要 Node.js 24 或更高版本。
+
+Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客户端的配置入口和字段外层结构仍以其自身文档为准。对于支持 VS Code MCP 安装链接的用户，可直接打开：
+
+[在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
+
+首次使用前仍需在本机终端安全录入 Master 凭证。配置好 `masters.json` 后执行：
+
+```bash
+npx --yes github:mcqwyhud/sui-mcp credentials set <master-id>
+```
+
+凭证只会在本机交互式终端输入，并保存到操作系统密钥库；不要通过 AI 对话传递密码。UST CLI 仍是独立可选依赖，未安装 UST 不影响 SUI Master 工具。
+
+客户端如果不支持 VS Code 安装链接，仍可使用上面的通用 STDIO 配置。该方式不提供远程 HTTP MCP，也不代表所有客户端都能自动修改自己的配置文件。
+
 ## UST 通用服务工具
 
 Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST CLI 子进程调用协议无关 Tool Handler，不连接 Sui Master 代理接口，也不启动 UST HTTP 服务或常驻进程。
