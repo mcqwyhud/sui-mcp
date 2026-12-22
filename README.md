@@ -169,6 +169,6 @@ Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST 
 | `ust_release_resource` / `ust_release_status` | 通用释放及状态查询 |
 | `ust_provider_call` | 调用供应商任意已配置只读工作流 |
 
-采购、续费和释放的请求体遵循 UST 的 JSON Tool Contract，不在 MCP 中为 VPS、域名、住宅 IP 或供应商分别建模。新增供应商或服务类别只需更新 UST 配置。写操作需要调用方明确传入 `confirmed: true`；该字段是 MCP 的执行门槛，不能替代业务场景中的用户确认。UST 的专用写工具继续负责幂等、资源身份校验及 result_unknown 保护；只读 `provider.call` 不能执行写工作流。
+采购、续费和释放的请求体遵循 UST 的 JSON Tool Contract，不在 MCP 中为 VPS、域名、住宅 IP 或供应商分别建模。新增供应商或服务类别只需更新 UST 配置。采购、续费和释放通过 MCP `input_required` 向客户端请求单独确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用写工具继续负责幂等、资源身份校验及 result_unknown 保护；只读 `provider.call` 不能执行写工作流。
 
 UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的现有工具。MCP 对 UST 子进程使用无 Shell 参数调用、输入/输出大小限制和执行超时；超时写操作结果可能未知，必须先查询状态再决定后续动作。
