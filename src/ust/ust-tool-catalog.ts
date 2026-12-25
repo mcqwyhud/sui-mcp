@@ -360,6 +360,13 @@ function mcpToolName(toolId: string): string {
   return "ust_" + toolId.replace(/[^A-Za-z0-9_]/g, "_");
 }
 
+/** Permission codes are defined by Sui Master, never inferred from effect. */
+export function ustPermissionCodeForTool(toolId: string): string | undefined {
+  if (toolId === "resource.renew.batch") return "ust:resource.renew";
+  if (toolId === "provider.execute") return undefined;
+  return "ust:" + toolId;
+}
+
 export class UstToolCatalog {
   readonly #cli: UstCliClient;
   #manifest: UstManifest | undefined;
@@ -401,6 +408,11 @@ export class UstToolCatalog {
     });
 
     for (const tool of this.#manifest?.tools ?? []) {
+      if (!ustPermissionCodeForTool(tool.id)) {
+        console.error("[sui-mcp] 未注册 UST 工具 " + tool.id
+          + "：总控当前没有对应的独立权限码；按安全原则不借用只读权限，也不修改总控。");
+        continue;
+      }
       const inputSchema = ustJsonSchemaToZod(tool.inputSchema);
       if (!(inputSchema instanceof z.ZodObject)) {
         throw new UstCliError("UST 工具输入 Schema 顶层必须是 object：" + tool.id);
