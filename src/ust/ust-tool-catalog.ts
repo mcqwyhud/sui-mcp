@@ -66,6 +66,23 @@ export function ustJsonSchemaToZod(schema: unknown, depth = 0): z.ZodType {
   if (typeof schema.exclusiveMinimum === "boolean" || typeof schema.exclusiveMaximum === "boolean") {
     throw new UstCliError("UST Manifest 暂不支持布尔型 exclusiveMinimum/exclusiveMaximum。");
   }
+  if (schema.enum !== undefined && !Array.isArray(schema.enum)) {
+    throw new UstCliError("UST Manifest enum 必须是数组。");
+  }
+  if (schema.required !== undefined
+    && (!Array.isArray(schema.required) || !schema.required.every((item) => typeof item === "string"))) {
+    throw new UstCliError("UST Manifest required 必须是字符串数组。");
+  }
+  if (schema.additionalProperties !== undefined
+    && typeof schema.additionalProperties !== "boolean" && !isRecord(schema.additionalProperties)) {
+    throw new UstCliError("UST Manifest additionalProperties 类型无效。");
+  }
+  if (schema.uniqueItems !== undefined && typeof schema.uniqueItems !== "boolean") {
+    throw new UstCliError("UST Manifest uniqueItems 必须是布尔值。");
+  }
+  if (schema.nullable !== undefined && typeof schema.nullable !== "boolean") {
+    throw new UstCliError("UST Manifest nullable 必须是布尔值。");
+  }
 
   if (Object.hasOwn(schema, "const")) return literalSchema(schema.const);
   if (Array.isArray(schema.enum)) {
@@ -290,7 +307,7 @@ export class UstCliClient {
       };
       const timer = setTimeout(() => {
         child.kill();
-        finish(new UstCliError("UST 执行超时（" + this.#timeoutMs + " ms）。写操作结果可能未知，请先查询状态，不要直接重试。"));
+        finish(new UstCliError("UST 执行超时（" + this.#timeoutMs + " ms）。如果本次调用属于写操作，结果可能未知，请先查询状态，不要直接重试。"));
       }, this.#timeoutMs);
 
       child.on("error", (error) => {
