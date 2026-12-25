@@ -105,7 +105,7 @@ export function ustJsonSchemaToZod(schema: unknown, depth = 0): z.ZodType {
           throw new UstCliError("UST Manifest required 字段未在 properties 中声明：" + key);
         }
       }
-      const shape: Record<string, z.ZodType> = {};
+      const shape = Object.create(null) as Record<string, z.ZodType>;
       for (const [name, property] of Object.entries(properties)) {
         const converted = ustJsonSchemaToZod(property, depth + 1);
         shape[name] = required.has(name) ? converted : converted.optional();
@@ -191,8 +191,10 @@ export function parseUstManifest(value: unknown): UstManifest {
   }
   if (value.tools.length > 256) throw new UstCliError("UST Manifest 工具数量超过 256 项限制。");
   const seen = new Set<string>();
+  const names = new Set<string>();
   const tools = value.tools.map((item): UstManifestTool => {
     if (!isRecord(item) || typeof item.id !== "string"
+      || item.id.length > 64
       || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(item.id)
       || typeof item.description !== "string" || !item.description.trim()
       || !["read", "write", "destructive"].includes(String(item.effect))
@@ -201,6 +203,9 @@ export function parseUstManifest(value: unknown): UstManifest {
     }
     if (seen.has(item.id)) throw new UstCliError("UST Manifest 存在重复工具 ID：" + item.id);
     seen.add(item.id);
+    const toolName = mcpToolName(item.id);
+    if (names.has(toolName)) throw new UstCliError("UST Manifest 工具 ID 映射后发生 MCP 名称冲突：" + toolName);
+    names.add(toolName);
     const effect = item.effect as UstEffect;
     const inputSchema = item.inputSchema;
     // Validate support at discovery time; never expose a widened schema.
