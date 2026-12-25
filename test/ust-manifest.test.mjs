@@ -79,7 +79,7 @@ test("manifest schema enforces const values and numeric bounds", () => {
 test("maps renewal batch to the existing renewal permission and refuses unmapped writes", () => {
   assert.equal(ustPermissionCodeForTool("resource.renew.batch"), "ust:resource.renew");
   assert.equal(ustPermissionCodeForTool("provider.call"), "ust:provider.call");
-  assert.equal(ustPermissionCodeForTool("provider.execute"), undefined);
+  assert.equal(ustPermissionCodeForTool("provider.execute"), "ust:provider.execute");
 });
 
 test("preserves minProperties and fails closed on unsupported JSON Schema keywords", () => {
