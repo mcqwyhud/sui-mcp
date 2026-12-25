@@ -7,6 +7,8 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_INPUT = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
 
+type PermissionAuthorizer = (permissionCode: string) => Promise<boolean>;
+
 export class UstCliError extends Error {
   constructor(message: string) {
     super(message);
@@ -17,26 +19,48 @@ export class UstCliError extends Error {
 export class UstCliClient {
   readonly #command: string;
   readonly #timeoutMs: number;
+  readonly #authorize: PermissionAuthorizer;
 
-  constructor(command = process.env.UST_BIN?.trim() || "ust", timeoutMs = DEFAULT_TIMEOUT_MS) {
+  constructor(
+    command = process.env.UST_BIN?.trim() || "ust",
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    authorize: PermissionAuthorizer = async () => false
+  ) {
     this.#command = command;
     this.#timeoutMs = timeoutMs;
+    this.#authorize = authorize;
+  }
+
+  async #requirePermission(permissionCode: string): Promise<void> {
+    let allowed = false;
+    try {
+      allowed = await this.#authorize(permissionCode);
+    } catch {
+      throw new UstCliError("无法向总控完成权限校验；为安全起见，本次 UST 调用未执行。");
+    }
+    if (!allowed) {
+      throw new UstCliError("总控拒绝或未配置此操作权限（" + permissionCode + "），UST 未执行。");
+    }
   }
 
   async version(): Promise<string> {
+    await this.#requirePermission("ust:status");
     const output = await this.#run(["version"]);
     return output.trim();
   }
 
   async listProviders(): Promise<unknown> {
+    await this.#requirePermission("ust:providers.list");
     return this.#json(["providers", "list"]);
   }
 
   async listCapabilities(): Promise<unknown> {
+    await this.#requirePermission("ust:capabilities.list");
     return this.#json(["capabilities", "list"]);
   }
 
   async call(toolId: string, input: unknown): Promise<unknown> {
+    await this.#requirePermission("ust:" + toolId);
     const json = JSON.stringify(input ?? {});
     if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
       throw new UstCliError("UST 输入超过 1 MiB 限制。");
