@@ -211,4 +211,6 @@ UST MCP 工具覆盖其稳定 Tool Contract：
 
 UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 仅继承 `UST_CONFIG_DIR`、`UST_DB_PATH` 等运行环境变量，不读取或保存供应商密钥。可用 `UST_BIN` 指定 CLI 路径；默认从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
 
+UST 工具调用仍受 Master 管理员权限控制：MCP 每次调用前以 AI 专用管理员 JWT 请求 Master 校验 `ust:<tool-id>`；`resource.renew.batch` 映射到 `ust:resource.renew`。`ust:provider.execute` 是外部工具权限，不对应 Master HTTP Controller，因此由 Master 权限初始化器显式注册，而不是通过虚构 HTTP 接口声明权限。该权限必须由管理员显式分配给 AI 专用账号。
+
 UST 子进程设置 120 秒超时、1 MiB 输入上限和 8 MiB 输出上限。超时或进程异常不能证明写操作未发生；调用方应使用幂等键查询状态，不能自动重放。
