@@ -98,5 +98,6 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 - 使用 Node.js `spawn` 并固定参数数组，`shell: false`；请求 JSON 通过标准输入传递，不拼接命令字符串或临时文件路径。
 - UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
 - UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
+- MCP 启动 UST CLI 时必须设置 `UST_CALLER_MODE=mcp`。UST 在该模式下不得构造或继承本机 `local_admin` principal；未携带由 Master 认证/授权后可由 UST 验证的可信授权上下文时，必须失败关闭。MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
 - 采购、续费、释放分别调用 UST 专用 Tool ID，不得经 `provider.call` 绕过 UST 业务层。通用 `provider.call` 只允许 UST 自身接受的只读工作流。
 - UST 的幂等键和 result_unknown 语义必须由调用方保留；超时后先查询对应状态，不自动重放写操作。
