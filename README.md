@@ -197,7 +197,7 @@ MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
 - `ust_status`、`ust_list_providers`、`ust_list_capabilities` 是 MCP 的本地诊断/目录辅助工具，不属于 UST Manifest。
 - UST 未安装或 Manifest 无效时，MCP 仍可启动 Master 工具，但不会注册不完整的 UST 动态工具。
 
-Manifest 的 `effect` 只决定 MCP 是否请求用户确认，不代表授权。每次工具调用仍由 MCP 使用 AI 专用管理员 JWT 向选定 Master 调用 `/api/auth/check-permission`，并且必须使用 Master 已定义的权限码。当前 Master 没有 `provider.execute` 对应的权限记录，因此该工具虽会按 Manifest 注册，但调用时会被总控拒绝，直到管理员在总控中显式创建并分配 `ust:provider.execute`；`resource.renew.batch` 复用 Master 已有的 `ust:resource.renew` 续费权限。不会借用只读权限授权写操作，也不会擅自修改 Master。
+Manifest 的 `effect` 只决定 MCP 是否请求用户确认，不代表授权。每次工具调用仍由 MCP 使用 AI 专用管理员 JWT 向选定 Master 调用 `/api/auth/check-permission`，并且必须使用 Master 已定义的权限码。`sui-master` 的 `feature/ai-integration-foundation` 分支已新增 `ust:provider.execute` 权限的启动自动注册；部署包含该提交的总控版本并完成首次权限初始化后，该权限会出现在权限管理中。管理员仍须显式将它分配给专用 AI 管理员账号，未分配时默认拒绝。`resource.renew.batch` 复用 Master 已有的 `ust:resource.renew` 续费权限。不会借用只读权限授权写操作。
 
 采购、续费、释放和其他 Manifest 写操作由 MCP `input_required` 请求确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用业务入口继续负责幂等、资源身份校验及 result_unknown 保护；`provider.call` 不能执行写工作流。
 
