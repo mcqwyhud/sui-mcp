@@ -90,6 +90,7 @@ UST 动态工具通常按 `ust:<tool-id>` 申请权限；`resource.renew.batch` 
 | 将住宅 IP 接入 S-UI 出站 | [住宅 IP 接入](references/residential-ip.md) |
 | 管理 S-UI 入站、出站和路由 | [S-UI 配置管理](references/s-ui-management.md) |
 | 将节点分配给用户 | [用户与节点分配](references/user-node-assignment.md) |
+| 全面验收 SUI Master 总控功能 | [Master 全功能验收](references/master-acceptance-test.md) |
 
 如需完整协议、权限架构、配置格式或开发细节，查阅仓库 `docs/` 中对应文档；不要把完整技术文档复制到本 Skill。
 
