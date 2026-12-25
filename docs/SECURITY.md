@@ -100,6 +100,7 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 - UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
 - UST 的远程调用权限由 SUI MCP 在启动 UST CLI 之前向选定的 Master 调用 `POST /api/auth/check-permission` 校验；每次工具调用都重新检查，不缓存授权结论。认证失败、权限拒绝、网络错误或接口响应异常时，MCP 不得启动 UST。
 - 权限编码采用 `ust:<tool-id>`。必须在 Master 权限管理中创建对应权限并分配给专用 AI 管理员账号；没有对应权限配置时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
+- 当前固定权限编码为：`ust:status`、`ust:providers.list`、`ust:capabilities.list`、`ust:purchase`、`ust:purchase.get`、`ust:resource.get`、`ust:resource.renew`、`ust:resource.renew.get`、`ust:resource.release`、`ust:resource.release.get`、`ust:provider.call`。这些权限需在 Master 权限管理中创建并分配，不能由 MCP 自动授予。
 - `SUI_MCP_UST_MASTER_ID` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须显式设置，禁止猜测。
 - UST 本身不验证 Master 管理员身份或角色，也不接收调用方自报的权限字段。UST 继续负责参数校验、业务规则、幂等和实际执行；SSH 用户直接执行本机 UST CLI 时仍按本机 SSH 访问边界视为管理员。
 - MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
