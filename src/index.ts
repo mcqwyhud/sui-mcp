@@ -68,6 +68,15 @@ async function main(): Promise<void> {
   const ustCli = new UstCliClient(undefined, undefined, authorizeUst);
   const ustCatalog = new UstToolCatalog(ustCli);
 
+  // Manifest 仅用于发现工具，不构成授权；每次实际调用仍逐工具向总控检查权限。
+  // UST 未安装或 Manifest 无效时不影响 Master MCP 工具启动，但不注册任何 UST 动态工具。
+  try {
+    await ustCatalog.discover();
+  } catch (error) {
+    console.error("[sui-mcp] UST Manifest 自动发现失败，动态 UST 工具未注册：",
+      error instanceof Error ? error.message : "未知错误");
+  }
+
   // Master 工具按 OpenAPI 动态加载；UST 工具独立注册，UST 未安装不影响 SUI Master 工具。
   await masterCatalog.refresh();
 
