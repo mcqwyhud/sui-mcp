@@ -233,7 +233,11 @@ export class UstCliClient {
   }
 
   async call(toolId: string, input: unknown): Promise<unknown> {
-    await this.#requirePermission("ust:" + toolId);
+    const permissionCode = ustPermissionCodeForTool(toolId);
+    if (!permissionCode) {
+      throw new UstCliError("总控未配置此 UST 工具的独立权限码；为安全起见拒绝执行。");
+    }
+    await this.#requirePermission(permissionCode);
     const json = JSON.stringify(input ?? {});
     if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
       throw new UstCliError("UST 输入超过 1 MiB 限制。");
