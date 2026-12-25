@@ -155,5 +155,8 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 每次动态工具调用仍通过总控 `/api/auth/check-permission` 逐次授权；effect 只控制确认流程，不作为授权凭证。
 - [x] 对照总控现有权限初始化代码：`resource.renew.batch` 复用既有 `ust:resource.renew`；总控没有 `ust:provider.execute` 权限记录，因此该工具虽动态注册但调用会被拒绝；不会借用只读权限。没有修改总控。
 - [x] 子进程仍使用 `shell: false`、stdin JSON、输入/输出限制和超时；不再把 CLI stderr 原文返回给 AI 客户端，避免意外泄露供应商敏感信息。
-- [ ] 尚待 GitHub Actions 完成 TypeScript 检查、构建、单元测试和 UST Go 测试；远程仓库写入后尚未获得 CI 结果。
+- [x] UST GitHub Actions 已通过 Go tests、供应商配置校验、静态分析及 Linux/Windows/macOS x64/ARM64 构建矩阵。
+- [x] SUI MCP GitHub Actions 已通过 Node.js 24 的 Ubuntu/Windows TypeScript 检查、构建和全部单元测试（最新代码 run `51861490925` 两个平台的测试步骤均成功）。
+- [x] 复核旧 `feature/ust-integration` 的 7 个独有提交：内容是通用任意命令源适配器，缺少本项目要求的逐工具 Master 权限校验，不合并；当前 UST 专用集成已实现更严格的边界。
+- [x] 复核 `feature/mcp-completion`：相较 main 无独有提交，属于过期分支。
 - [ ] 尚未在真实安装 UST 的主机上验证 Manifest 发现及采购/续费/释放端到端流程。
