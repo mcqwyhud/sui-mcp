@@ -98,6 +98,10 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 - 使用 Node.js `spawn` 并固定参数数组，`shell: false`；请求 JSON 通过标准输入传递，不拼接命令字符串或临时文件路径。
 - UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
 - UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
-- MCP 启动 UST CLI 时必须设置 `UST_CALLER_MODE=mcp`。UST 在该模式下不得构造或继承本机 `local_admin` principal；未携带由 Master 认证/授权后可由 UST 验证的可信授权上下文时，必须失败关闭。MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
+- UST 的远程调用权限由 SUI MCP 在启动 UST CLI 之前向选定的 Master 调用 `POST /api/auth/check-permission` 校验；每次工具调用都重新检查，不缓存授权结论。认证失败、权限拒绝、网络错误或接口响应异常时，MCP 不得启动 UST。
+- 权限编码采用 `ust:<tool-id>`。必须在 Master 权限管理中创建对应权限并分配给专用 AI 管理员账号；没有对应权限配置时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
+- `SUI_MCP_UST_MASTER_ID` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须显式设置，禁止猜测。
+- UST 本身不验证 Master 管理员身份或角色，也不接收调用方自报的权限字段。UST 继续负责参数校验、业务规则、幂等和实际执行；SSH 用户直接执行本机 UST CLI 时仍按本机 SSH 访问边界视为管理员。
+- MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
 - 采购、续费、释放分别调用 UST 专用 Tool ID，不得经 `provider.call` 绕过 UST 业务层。通用 `provider.call` 只允许 UST 自身接受的只读工作流。
 - UST 的幂等键和 result_unknown 语义必须由调用方保留；超时后先查询对应状态，不自动重放写操作。
