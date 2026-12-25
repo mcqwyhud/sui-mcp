@@ -153,7 +153,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] SUI MCP 启动时自动读取 Manifest，按工具 ID、说明、effect 和 inputSchema 动态注册工具；不再手工维护采购/续费/释放等固定业务工具定义。
 - [x] MCP Schema 转换覆盖当前 Manifest 实际使用的对象、数组、必填字段、additionalProperties、enum、const、uniqueItems、字符串和数值约束；遇到无法安全表达的关键字时拒绝注册，不放宽约束。
 - [x] 每次动态工具调用仍通过总控 `/api/auth/check-permission` 逐次授权；effect 只控制确认流程，不作为授权凭证。
-- [x] 对照总控现有权限初始化代码：`resource.renew.batch` 复用既有 `ust:resource.renew`；总控没有 `ust:provider.execute` 权限记录，因此该工具虽动态注册但调用会被拒绝；不会借用只读权限。没有修改总控。
+- [x] 对照总控权限初始化机制，并在 `sui-master` 的 `feature/ai-integration-foundation` 分支新增 `ust:provider.execute` 显式权限注册；部署该分支修改后的版本并完成启动初始化后，权限将出现在总控权限管理中。AI 专用管理员仍须显式分配该权限；`resource.renew.batch` 继续复用 `ust:resource.renew`。
 - [x] 子进程仍使用 `shell: false`、stdin JSON、输入/输出限制和超时；不再把 CLI stderr 原文返回给 AI 客户端，避免意外泄露供应商敏感信息。
 - [x] UST GitHub Actions 已通过 Go tests、供应商配置校验、静态分析及 Linux/Windows/macOS x64/ARM64 构建矩阵。
 - [x] SUI MCP GitHub Actions 已通过 Node.js 24 的 Ubuntu/Windows TypeScript 检查、构建和全部单元测试（最新代码 run `51861490925` 两个平台的测试步骤均成功）。
