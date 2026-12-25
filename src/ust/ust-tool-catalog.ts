@@ -264,11 +264,7 @@ export class UstCliClient {
   }
 
   async call(toolId: string, input: unknown): Promise<unknown> {
-    const permissionCode = ustPermissionCodeForTool(toolId);
-    if (!permissionCode) {
-      throw new UstCliError("总控未配置此 UST 工具的独立权限码；为安全起见拒绝执行。");
-    }
-    await this.#requirePermission(permissionCode);
+    await this.#requirePermission(ustPermissionCodeForTool(toolId));
     const json = JSON.stringify(input ?? {});
     if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
       throw new UstCliError("UST 输入超过 1 MiB 限制。");
@@ -396,9 +392,8 @@ function mcpToolName(toolId: string): string {
 }
 
 /** Permission codes are defined by Sui Master, never inferred from effect. */
-export function ustPermissionCodeForTool(toolId: string): string | undefined {
+export function ustPermissionCodeForTool(toolId: string): string {
   if (toolId === "resource.renew.batch") return "ust:resource.renew";
-  if (toolId === "provider.execute") return undefined;
   return "ust:" + toolId;
 }
 
@@ -443,11 +438,6 @@ export class UstToolCatalog {
     });
 
     for (const tool of this.#manifest?.tools ?? []) {
-      if (!ustPermissionCodeForTool(tool.id)) {
-        console.error("[sui-mcp] 未注册 UST 工具 " + tool.id
-          + "：总控当前没有对应的独立权限码；按安全原则不借用只读权限，也不修改总控。");
-        continue;
-      }
       const inputSchema = ustJsonSchemaToZod(tool.inputSchema);
       if (!(inputSchema instanceof z.ZodObject)) {
         throw new UstCliError("UST 工具输入 Schema 顶层必须是 object：" + tool.id);
