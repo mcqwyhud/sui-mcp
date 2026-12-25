@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const enabledMasters = registry.listEnabled();
   const configuredUstMasterId = process.env.SUI_MCP_UST_MASTER_ID?.trim();
   const ustMasterId = configuredUstMasterId
-    || (enabledMasters.length === 1 ? enabledMasters[0].id : undefined);
+    || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
 
   const authorizeUst = async (permissionCode: string): Promise<boolean> => {
     if (!ustMasterId) {
