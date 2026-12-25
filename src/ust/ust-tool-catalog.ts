@@ -6,8 +6,19 @@ import type { McpServer } from "@modelcontextprotocol/server";
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_INPUT = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+const MAX_SCHEMA_DEPTH = 64;
 
 type PermissionAuthorizer = (permissionCode: string) => Promise<boolean>;
+type JsonObject = Record<string, unknown>;
+export type UstEffect = "read" | "write" | "destructive";
+export type UstManifestTool = Readonly<{
+  id: string;
+  description: string;
+  effect: UstEffect;
+  inputSchema: JsonObject;
+}>;
+export type UstManifest = Readonly<{ schemaVersion: 1; tools: readonly UstManifestTool[] }>;
 
 export class UstCliError extends Error {
   constructor(message: string) {
@@ -15,6 +26,160 @@ export class UstCliError extends Error {
     this.name = "UstCliError";
   }
 }
+
+function isRecord(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
+  if (isRecord(value)) {
+    return "{" + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ":" + stableJson(value[key])
+    ).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function literalSchema(value: unknown): z.ZodType {
+  if (value !== null && !["string", "number", "boolean"].includes(typeof value)) {
+    throw new UstCliError("UST Manifest 包含不支持的 const 值。");
+  }
+  return z.literal(value as string | number | boolean | null);
+}
+
+/** Convert the Manifest JSON Schema subset without weakening constraints. */
+export function ustJsonSchemaToZod(schema: unknown, depth = 0): z.ZodType {
+  if (depth > MAX_SCHEMA_DEPTH || !isRecord(schema)) {
+    throw new UstCliError("UST Manifest Schema 无效或嵌套过深。");
+  }
+  const unsupported = ["$ref", "oneOf", "not", "if", "then", "else", "patternProperties",
+    "propertyNames", "dependentSchemas", "dependentRequired", "unevaluatedProperties",
+    "unevaluatedItems", "contains", "prefixItems"].find((key) => Object.hasOwn(schema, key));
+  if (unsupported) throw new UstCliError("UST Manifest 暂不支持 Schema 关键字：" + unsupported);
+
+  if (Object.hasOwn(schema, "const")) return literalSchema(schema.const);
+  if (Array.isArray(schema.enum)) {
+    if (schema.enum.length === 0) throw new UstCliError("UST Manifest enum 不能为空。");
+    const values = schema.enum.map(literalSchema);
+    let result = values[0]!;
+    if (values.length > 1) result = z.union(values as [z.ZodType, z.ZodType, ...z.ZodType[]]);
+    return result;
+  }
+
+  let result: z.ZodType;
+  switch (schema.type) {
+    case "object": {
+      const properties = schema.properties === undefined ? {} : schema.properties;
+      if (!isRecord(properties)) throw new UstCliError("UST Manifest object.properties 必须是对象。");
+      const required = new Set(Array.isArray(schema.required)
+        ? schema.required.filter((item): item is string => typeof item === "string") : []);
+      const shape: Record<string, z.ZodType> = {};
+      for (const [name, property] of Object.entries(properties)) {
+        const converted = ustJsonSchemaToZod(property, depth + 1);
+        shape[name] = required.has(name) ? converted : converted.optional();
+      }
+      let object = z.object(shape);
+      if (schema.additionalProperties === false) {
+        object = object.strict();
+      } else if (isRecord(schema.additionalProperties)) {
+        object = object.catchall(ustJsonSchemaToZod(schema.additionalProperties, depth + 1));
+      } else {
+        object = object.passthrough();
+      }
+      const min = schema.minProperties;
+      const max = schema.maxProperties;
+      if (min !== undefined && (typeof min !== "number" || !Number.isInteger(min) || min < 0)) {
+        throw new UstCliError("UST Manifest minProperties 无效。");
+      }
+      if (max !== undefined && (typeof max !== "number" || !Number.isInteger(max) || max < 0)) {
+        throw new UstCliError("UST Manifest maxProperties 无效。");
+      }
+      result = (typeof min === "number" || typeof max === "number")
+        ? object.refine((value) => Object.keys(value).length >= (typeof min === "number" ? min : 0)
+          && Object.keys(value).length <= (typeof max === "number" ? max : Number.MAX_SAFE_INTEGER),
+        "对象属性数量不符合 Manifest 限制")
+        : object;
+      break;
+    }
+    case "array": {
+      if (schema.items === undefined) throw new UstCliError("UST Manifest array.items 缺失。");
+      let array = z.array(ustJsonSchemaToZod(schema.items, depth + 1));
+      if (typeof schema.minItems === "number") array = array.min(schema.minItems);
+      if (typeof schema.maxItems === "number") array = array.max(schema.maxItems);
+      if (schema.uniqueItems === true) {
+        array = array.refine((items) => new Set(items.map(stableJson)).size === items.length,
+          "数组元素必须唯一");
+      }
+      result = array;
+      break;
+    }
+    case "string": {
+      let string = z.string();
+      if (typeof schema.minLength === "number") string = string.min(schema.minLength);
+      if (typeof schema.maxLength === "number") string = string.max(schema.maxLength);
+      if (typeof schema.pattern === "string") {
+        try { string = string.regex(new RegExp(schema.pattern)); }
+        catch { throw new UstCliError("UST Manifest string.pattern 无效。"); }
+      }
+      if (schema.format === "email") string = string.email();
+      else if (schema.format === "uri" || schema.format === "url") string = string.url();
+      else if (schema.format === "uuid") string = string.uuid();
+      result = string;
+      break;
+    }
+    case "integer": {
+      let number = z.number().int();
+      if (typeof schema.minimum === "number") number = number.min(schema.minimum);
+      if (typeof schema.maximum === "number") number = number.max(schema.maximum);
+      if (typeof schema.exclusiveMinimum === "number") number = number.gt(schema.exclusiveMinimum);
+      if (typeof schema.exclusiveMaximum === "number") number = number.lt(schema.exclusiveMaximum);
+      result = number;
+      break;
+    }
+    case "number": {
+      let number = z.number();
+      if (typeof schema.minimum === "number") number = number.min(schema.minimum);
+      if (typeof schema.maximum === "number") number = number.max(schema.maximum);
+      if (typeof schema.exclusiveMinimum === "number") number = number.gt(schema.exclusiveMinimum);
+      if (typeof schema.exclusiveMaximum === "number") number = number.lt(schema.exclusiveMaximum);
+      result = number;
+      break;
+    }
+    case "boolean": result = z.boolean(); break;
+    case "null": result = z.null(); break;
+    case undefined: result = z.unknown(); break;
+    default: throw new UstCliError("UST Manifest 包含不支持的 Schema 类型。");
+  }
+  return schema.nullable === true ? result.nullable() : result;
+}
+
+export function parseUstManifest(value: unknown): UstManifest {
+  if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.tools)) {
+    throw new UstCliError("UST Manifest 格式无效或 schemaVersion 不受支持。");
+  }
+  if (value.tools.length > 256) throw new UstCliError("UST Manifest 工具数量超过 256 项限制。");
+  const seen = new Set<string>();
+  const tools = value.tools.map((item): UstManifestTool => {
+    if (!isRecord(item) || typeof item.id !== "string"
+      || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(item.id)
+      || typeof item.description !== "string" || !item.description.trim()
+      || !["read", "write", "destructive"].includes(String(item.effect))
+      || !isRecord(item.inputSchema) || item.inputSchema.type !== "object") {
+      throw new UstCliError("UST Manifest 中存在无效工具定义。");
+    }
+    if (seen.has(item.id)) throw new UstCliError("UST Manifest 存在重复工具 ID：" + item.id);
+    seen.add(item.id);
+    const effect = item.effect as UstEffect;
+    const inputSchema = item.inputSchema;
+    // Validate support at discovery time; never expose a widened schema.
+    ustJsonSchemaToZod(inputSchema);
+    return Object.freeze({ id: item.id, description: item.description, effect, inputSchema });
+  });
+  return Object.freeze({ schemaVersion: 1, tools: Object.freeze(tools) });
+}
+
+type PermissionAuthorizer = (permissionCode: string) => Promise<boolean>;
 
 export class UstCliClient {
   readonly #command: string;
@@ -45,8 +210,7 @@ export class UstCliClient {
 
   async version(): Promise<string> {
     await this.#requirePermission("ust:status");
-    const output = await this.#run(["version"]);
-    return output.trim();
+    return (await this.#run(["version"])).trim();
   }
 
   async listProviders(): Promise<unknown> {
@@ -57,6 +221,17 @@ export class UstCliClient {
   async listCapabilities(): Promise<unknown> {
     await this.#requirePermission("ust:capabilities.list");
     return this.#json(["capabilities", "list"]);
+  }
+
+  async listTools(): Promise<UstManifest> {
+    const output = await this.#run(["tools", "list"]);
+    if (Buffer.byteLength(output, "utf8") > MAX_MANIFEST_BYTES) {
+      throw new UstCliError("UST Manifest 超过 1 MiB 限制。");
+    }
+    let parsed: unknown;
+    try { parsed = JSON.parse(output) as unknown; }
+    catch { throw new UstCliError("UST tools list 返回的不是有效 JSON。"); }
+    return parseUstManifest(parsed);
   }
 
   async call(toolId: string, input: unknown): Promise<unknown> {
@@ -75,11 +250,8 @@ export class UstCliClient {
 
   async #json(args: string[], stdin?: string): Promise<unknown> {
     const output = await this.#run(args, stdin);
-    try {
-      return JSON.parse(output) as unknown;
-    } catch {
-      throw new UstCliError("UST 返回的不是有效 JSON。");
-    }
+    try { return JSON.parse(output) as unknown; }
+    catch { throw new UstCliError("UST 返回的不是有效 JSON。"); }
   }
 
   async #run(args: string[], stdin?: string): Promise<string> {
@@ -91,7 +263,6 @@ export class UstCliClient {
         env: { ...process.env }
       });
       const stdout: Buffer[] = [];
-      const stderr: Buffer[] = [];
       let outputBytes = 0;
       let settled = false;
       const finish = (error?: Error, output = "") => {
@@ -118,15 +289,13 @@ export class UstCliClient {
         }
         stdout.push(chunk);
       });
-      child.stderr.on("data", (chunk: Buffer) => {
-        if (Buffer.concat(stderr).length < 32 * 1024) stderr.push(chunk);
-      });
+      // stderr is intentionally not returned: provider/CLI errors must not leak credentials.
+      child.stderr.resume();
       child.on("close", (code) => {
         if (settled) return;
         const out = Buffer.concat(stdout).toString("utf8");
         if (code !== 0) {
-          const detail = Buffer.concat(stderr).toString("utf8").trim().slice(0, 4000);
-          finish(new UstCliError("UST 执行失败（退出码 " + String(code) + "）" + (detail ? "：" + detail : "")));
+          finish(new UstCliError("UST 执行失败（退出码 " + String(code) + "）。详细错误请在受控主机本地查看。"));
           return;
         }
         finish(undefined, out);
@@ -151,8 +320,6 @@ function failure(error: unknown) {
   };
 }
 
-const objectInput = z.record(z.string(), z.unknown());
-
 function redactUstInput(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactUstInput);
   if (typeof value !== "object" || value === null) return value;
@@ -164,7 +331,11 @@ function redactUstInput(value: unknown): unknown {
   ]));
 }
 
-function requireWriteConfirmation(extra: any, operation: string, preview: unknown): true | ReturnType<typeof inputRequired> | ReturnType<typeof failure> {
+function requireWriteConfirmation(
+  extra: any,
+  operation: string,
+  preview: unknown
+): true | ReturnType<typeof inputRequired> | ReturnType<typeof failure> {
   const schema = z.object({ confirm: z.boolean().meta({ title: "确认执行" }) });
   const prior = inputResponse(extra.mcpReq.inputResponses, "ust_write_confirmation");
   if (prior.kind === "elicit" && prior.action !== "accept") {
@@ -187,12 +358,20 @@ function requireWriteConfirmation(extra: any, operation: string, preview: unknow
   });
 }
 
+function mcpToolName(toolId: string): string {
+  return "ust_" + toolId.replace(/[^A-Za-z0-9_]/g, "_");
+}
 
 export class UstToolCatalog {
   readonly #cli: UstCliClient;
+  #manifest: UstManifest | undefined;
 
   constructor(cli = new UstCliClient()) {
     this.#cli = cli;
+  }
+
+  async discover(): Promise<void> {
+    this.#manifest = await this.#cli.listTools();
   }
 
   register(server: McpServer): void {
@@ -201,11 +380,8 @@ export class UstToolCatalog {
       description: "检查 UST CLI 是否已安装并可执行。UST 由 MCP 以子进程按需调用，不启动常驻服务。",
       inputSchema: z.object({})
     }, async () => {
-      try {
-        return result({ version: await this.#cli.version(), status: "ready" });
-      } catch (error) {
-        return failure(error);
-      }
+      try { return result({ version: await this.#cli.version(), status: "ready" }); }
+      catch (error) { return failure(error); }
     });
 
     server.registerTool("ust_list_providers", {
@@ -219,93 +395,35 @@ export class UstToolCatalog {
 
     server.registerTool("ust_list_capabilities", {
       title: "列出 UST 服务能力类别",
-      description: "读取 UST config/capabilities 中定义的全部服务能力，不限 VPS；例如计算、网络、代理、域名等类别由 UST 配置决定。",
+      description: "读取 UST config/capabilities 中定义的全部服务能力。",
       inputSchema: z.object({})
     }, async () => {
       try { return result(await this.#cli.listCapabilities()); }
       catch (error) { return failure(error); }
     });
 
-    server.registerTool("ust_purchase", {
-      title: "通过 UST 采购服务",
-      description: "调用 UST purchase 业务工具采购任意已配置类别的服务。可采购 VPS、域名、住宅 IP 或其他服务。执行前必须由用户明确确认；请提供稳定的 idempotency_key。采购超时或结果未知时先调用 ust_purchase_status 查询，不要直接重试。",
-      inputSchema: z.object({ request: objectInput })
-    }, async ({ request }, extra) => {
-      const confirmation = requireWriteConfirmation(extra, "采购", request);
-      if (confirmation !== true) return confirmation;
-      try { return result(await this.#cli.call("purchase", request)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_purchase_status", {
-      title: "查询 UST 采购状态",
-      description: "按幂等键查询采购状态，尤其用于处理超时、result_unknown 或不确定的采购结果。",
-      inputSchema: z.object({ idempotency_key: z.string().min(1) })
-    }, async (input) => {
-      try { return result(await this.#cli.call("purchase.get", input)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_get_resource", {
-      title: "查询 UST 资源",
-      description: "按供应商 ID 和资源 ID 查询任意类别的资源。",
-      inputSchema: z.object({ provider_id: z.string().min(1), resource_id: z.string().min(1) })
-    }, async (input) => {
-      try { return result(await this.#cli.call("resource.get", input)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_renew_resource", {
-      title: "续费 UST 资源",
-      description: "续费任意已配置续费工作流的资源。执行前必须由用户明确确认，并提供稳定的 idempotency_key。结果未知时先查询续费状态，不要直接重试。",
-      inputSchema: z.object({ request: objectInput })
-    }, async ({ request }, extra) => {
-      const confirmation = requireWriteConfirmation(extra, "续费", request);
-      if (confirmation !== true) return confirmation;
-      try { return result(await this.#cli.call("resource.renew", request)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_renew_status", {
-      title: "查询 UST 续费状态",
-      description: "按幂等键查询续费状态。",
-      inputSchema: z.object({ idempotency_key: z.string().min(1) })
-    }, async (input) => {
-      try { return result(await this.#cli.call("resource.renew.get", input)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_release_resource", {
-      title: "释放 UST 资源",
-      description: "释放或删除指定资源。该操作不可逆；执行前必须由用户明确确认，并提供精确 provider_id、resource_id 和 idempotency_key。结果未知时先查询释放状态，不要直接重试。",
-      inputSchema: z.object({ request: objectInput })
-    }, async ({ request }, extra) => {
-      const confirmation = requireWriteConfirmation(extra, "释放资源（不可逆）", request);
-      if (confirmation !== true) return confirmation;
-      try { return result(await this.#cli.call("resource.release", request)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_release_status", {
-      title: "查询 UST 释放状态",
-      description: "按幂等键查询资源释放状态。",
-      inputSchema: z.object({ idempotency_key: z.string().min(1) })
-    }, async (input) => {
-      try { return result(await this.#cli.call("resource.release.get", input)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_provider_call", {
-      title: "调用 UST 供应商只读工作流",
-      description: "调用指定供应商已配置的任意只读 workflow，例如 list、discover、balance、status 或其他自定义操作。UST 会校验工作流 effect=read；写工作流不能通过此入口执行。操作名以供应商 workflows 目录中的 YAML 文件名为准，不含扩展名。",
-      inputSchema: z.object({
-        provider_id: z.string().min(1),
-        operation: z.string().min(1).regex(/^[a-zA-Z0-9_-]+$/),
-        input: objectInput.optional()
-      })
-    }, async (input) => {
-      try { return result(await this.#cli.call("provider.call", input)); }
-      catch (error) { return failure(error); }
-    });
+    for (const tool of this.#manifest?.tools ?? []) {
+      const inputSchema = ustJsonSchemaToZod(tool.inputSchema);
+      if (!(inputSchema instanceof z.ZodObject)) {
+        throw new UstCliError("UST 工具输入 Schema 顶层必须是 object：" + tool.id);
+      }
+      const name = mcpToolName(tool.id);
+      const title = "UST " + tool.id;
+      server.registerTool(name, {
+        title,
+        description: tool.description,
+        inputSchema
+      }, async (input, extra) => {
+        if (tool.effect !== "read") {
+          const operation = tool.effect === "destructive"
+            ? tool.id + "（不可逆/破坏性操作）"
+            : tool.id + "（写操作）";
+          const confirmation = requireWriteConfirmation(extra, operation, input);
+          if (confirmation !== true) return confirmation;
+        }
+        try { return result(await this.#cli.call(tool.id, input)); }
+        catch (error) { return failure(error); }
+      });
+    }
   }
 }
