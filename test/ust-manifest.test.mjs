@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseUstManifest, ustJsonSchemaToZod } from "../dist/ust/ust-tool-catalog.js";
+import { parseUstManifest, ustJsonSchemaToZod, ustPermissionCodeForTool } from "../dist/ust/ust-tool-catalog.js";
 
 const baseTool = {
   id: "resource.release",
@@ -74,4 +74,10 @@ test("manifest schema enforces const values and numeric bounds", () => {
   assert.equal(schema.safeParse({ unit: "day", count: 30 }).success, true);
   assert.equal(schema.safeParse({ unit: "month", count: 30 }).success, false);
   assert.equal(schema.safeParse({ unit: "day", count: 361 }).success, false);
+});
+
+test("maps renewal batch to the existing renewal permission and refuses unmapped writes", () => {
+  assert.equal(ustPermissionCodeForTool("resource.renew.batch"), "ust:resource.renew");
+  assert.equal(ustPermissionCodeForTool("provider.call"), "ust:provider.call");
+  assert.equal(ustPermissionCodeForTool("provider.execute"), undefined);
 });
