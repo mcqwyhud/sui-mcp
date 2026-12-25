@@ -81,3 +81,23 @@ test("maps renewal batch to the existing renewal permission and refuses unmapped
   assert.equal(ustPermissionCodeForTool("provider.call"), "ust:provider.call");
   assert.equal(ustPermissionCodeForTool("provider.execute"), undefined);
 });
+
+test("preserves minProperties and fails closed on unsupported JSON Schema keywords", () => {
+  const schema = ustJsonSchemaToZod({
+    type: "object",
+    properties: {},
+    minProperties: 1,
+    additionalProperties: true
+  });
+  assert.equal(schema.safeParse({}).success, false);
+  assert.equal(schema.safeParse({ key: "value" }).success, true);
+  assert.throws(() => ustJsonSchemaToZod({
+    type: "number",
+    multipleOf: 5
+  }), /multipleOf/);
+  assert.throws(() => ustJsonSchemaToZod({
+    type: "object",
+    properties: {},
+    required: ["missing"]
+  }), /required 字段未在 properties 中声明/);
+});
