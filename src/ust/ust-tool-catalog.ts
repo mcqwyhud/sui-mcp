@@ -53,10 +53,19 @@ export function ustJsonSchemaToZod(schema: unknown, depth = 0): z.ZodType {
   if (depth > MAX_SCHEMA_DEPTH || !isRecord(schema)) {
     throw new UstCliError("UST Manifest Schema 无效或嵌套过深。");
   }
-  const unsupported = ["$ref", "oneOf", "not", "if", "then", "else", "patternProperties",
-    "propertyNames", "dependentSchemas", "dependentRequired", "unevaluatedProperties",
-    "unevaluatedItems", "contains", "prefixItems"].find((key) => Object.hasOwn(schema, key));
-  if (unsupported) throw new UstCliError("UST Manifest 暂不支持 Schema 关键字：" + unsupported);
+  const supportedKeywords = new Set([
+    "type", "properties", "required", "additionalProperties", "minProperties", "maxProperties",
+    "items", "minItems", "maxItems", "uniqueItems", "minLength", "maxLength", "pattern", "format",
+    "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "enum", "const", "nullable",
+    "title", "description", "default", "examples", "example", "deprecated", "readOnly", "writeOnly"
+  ]);
+  const unsupported = Object.keys(schema).find((key) =>
+    !supportedKeywords.has(key) && !key.startsWith("x-")
+  );
+  if (unsupported) throw new UstCliError("UST Manifest 暂不支持或无法验证 Schema 关键字：" + unsupported);
+  if (typeof schema.exclusiveMinimum === "boolean" || typeof schema.exclusiveMaximum === "boolean") {
+    throw new UstCliError("UST Manifest 暂不支持布尔型 exclusiveMinimum/exclusiveMaximum。");
+  }
 
   if (Object.hasOwn(schema, "const")) return literalSchema(schema.const);
   if (Array.isArray(schema.enum)) {
@@ -74,6 +83,11 @@ export function ustJsonSchemaToZod(schema: unknown, depth = 0): z.ZodType {
       if (!isRecord(properties)) throw new UstCliError("UST Manifest object.properties 必须是对象。");
       const required = new Set(Array.isArray(schema.required)
         ? schema.required.filter((item): item is string => typeof item === "string") : []);
+      for (const key of required) {
+        if (!Object.hasOwn(properties, key)) {
+          throw new UstCliError("UST Manifest required 字段未在 properties 中声明：" + key);
+        }
+      }
       const shape: Record<string, z.ZodType> = {};
       for (const [name, property] of Object.entries(properties)) {
         const converted = ustJsonSchemaToZod(property, depth + 1);
