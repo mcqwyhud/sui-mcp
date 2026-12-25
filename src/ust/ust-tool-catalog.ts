@@ -64,7 +64,7 @@ export class UstCliClient {
         shell: false,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
-        env: process.env
+        env: { ...process.env, UST_CALLER_MODE: "mcp" }
       });
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
