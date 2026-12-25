@@ -179,8 +179,6 @@ export function parseUstManifest(value: unknown): UstManifest {
   return Object.freeze({ schemaVersion: 1, tools: Object.freeze(tools) });
 }
 
-type PermissionAuthorizer = (permissionCode: string) => Promise<boolean>;
-
 export class UstCliClient {
   readonly #command: string;
   readonly #timeoutMs: number;
