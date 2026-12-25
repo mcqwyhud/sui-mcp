@@ -145,3 +145,15 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 子进程执行禁用 Shell，设置 120 秒超时、1 MiB 输入和 8 MiB 输出上限；超时错误提示写操作结果可能未知。
 - [ ] 尚未执行 TypeScript 检查、构建或测试；按仓库开发约定，等待用户明确授权。
 - [ ] 尚未在安装 UST CLI 和真实供应商配置的环境执行 MCP 联调；尚未验证所有 UST 操作的实际输入输出。
+
+## UST Manifest 自动发现改造（2026-12-26）
+
+- [x] UST CLI 新增 `ust tools list`，直接输出内嵌 Manifest，不加载供应商配置、不初始化数据库、不触发任何业务副作用。
+- [x] 增加 CLI 测试，验证 Manifest JSON、版本、工具数量及参数错误。
+- [x] SUI MCP 启动时自动读取 Manifest，按工具 ID、说明、effect 和 inputSchema 动态注册工具；不再手工维护采购/续费/释放等固定业务工具定义。
+- [x] MCP Schema 转换覆盖当前 Manifest 实际使用的对象、数组、必填字段、additionalProperties、enum、const、uniqueItems、字符串和数值约束；遇到无法安全表达的关键字时拒绝注册，不放宽约束。
+- [x] 每次动态工具调用仍通过总控 `/api/auth/check-permission` 逐次授权；effect 只控制确认流程，不作为授权凭证。
+- [x] 对照总控现有权限初始化代码：`resource.renew.batch` 复用既有 `ust:resource.renew`；总控没有 `provider.execute` 独立权限，因此该工具不注册。没有修改总控。
+- [x] 子进程仍使用 `shell: false`、stdin JSON、输入/输出限制和超时；不再把 CLI stderr 原文返回给 AI 客户端，避免意外泄露供应商敏感信息。
+- [ ] 尚待 GitHub Actions 完成 TypeScript 检查、构建、单元测试和 UST Go 测试；远程仓库写入后尚未获得 CI 结果。
+- [ ] 尚未在真实安装 UST 的主机上验证 Manifest 发现及采购/续费/释放端到端流程。
