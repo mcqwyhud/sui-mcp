@@ -268,8 +268,17 @@ export class UstCliClient {
     return parseUstManifest(parsed);
   }
 
-  async call(toolId: string, input: unknown): Promise<unknown> {
+  async authorize(toolId: string): Promise<void> {
     await this.#requirePermission(ustPermissionCodeForTool(toolId));
+  }
+
+  async call(toolId: string, input: unknown): Promise<unknown> {
+    await this.authorize(toolId);
+    return this.callAfterAuthorization(toolId, input);
+  }
+
+  /** Execute only after the current MCP invocation has passed Master authorization. */
+  async callAfterAuthorization(toolId: string, input: unknown): Promise<unknown> {
     const json = JSON.stringify(input ?? {});
     if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
       throw new UstCliError("UST 输入超过 1 MiB 限制。");
@@ -459,15 +468,20 @@ export class UstToolCatalog {
           openWorldHint: true
         }
       }, async (input, extra) => {
-        if (tool.effect !== "read") {
-          const operation = tool.effect === "destructive"
-            ? tool.id + "（不可逆/破坏性操作）"
-            : tool.id + "（写操作）";
-          const confirmation = requireWriteConfirmation(extra, operation, input);
-          if (confirmation !== true) return confirmation;
+        try {
+          // Check Master permission before prompting for confirmation; never ask users to approve an action they cannot execute.
+          await this.#cli.authorize(tool.id);
+          if (tool.effect !== "read") {
+            const operation = tool.effect === "destructive"
+              ? tool.id + "（不可逆/破坏性操作）"
+              : tool.id + "（写操作）";
+            const confirmation = requireWriteConfirmation(extra, operation, input);
+            if (confirmation !== true) return confirmation;
+          }
+          return result(await this.#cli.callAfterAuthorization(tool.id, input));
+        } catch (error) {
+          return failure(error);
         }
-        try { return result(await this.#cli.call(tool.id, input)); }
-        catch (error) { return failure(error); }
       });
     }
   }
