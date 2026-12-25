@@ -99,8 +99,8 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 - UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
 - UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
 - UST 的远程调用权限由 SUI MCP 在启动 UST CLI 之前向选定的 Master 调用 `POST /api/auth/check-permission` 校验；每次工具调用都重新检查，不缓存授权结论。认证失败、权限拒绝、网络错误或接口响应异常时，MCP 不得启动 UST。
-- 权限编码采用 `ust:<tool-id>`。Master 启动时会自动注册这些权限，并仅同步给超级管理员；必须在 Master 权限管理中将需要的权限显式分配给专用 AI 管理员账号。未分配时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
-- Master 当前定义的 UST 权限码为：`ust:status`、`ust:providers.list`、`ust:capabilities.list`、`ust:purchase`、`ust:purchase.get`、`ust:resource.get`、`ust:resource.renew`、`ust:resource.renew.get`、`ust:resource.release`、`ust:resource.release.get`、`ust:provider.call`。MCP 按 Manifest 工具 ID 映射到这些既有权限；`resource.renew.batch` 复用 `ust:resource.renew`。当前没有 `provider.execute` 对应的权限记录，MCP 仍按 Manifest 注册该工具，但调用时会由总控拒绝，直到管理员显式创建并分配 `ust:provider.execute`。不得把 `ust:provider.call` 只读权限借给写操作。所有权限仍由 Master 管理和分配，MCP 不自动授予，也不修改 Master。
+- 权限编码采用 `ust:<tool-id>`。Master 启动时会自动注册这些权限，并按现有机制同步给超级管理员；必须在 Master 权限管理中将需要的权限显式分配给专用 AI 管理员账号。未分配时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
+- UST 权限码包括：`ust:status`、`ust:providers.list`、`ust:capabilities.list`、`ust:purchase`、`ust:purchase.get`、`ust:resource.get`、`ust:resource.renew`、`ust:resource.renew.get`、`ust:resource.release`、`ust:resource.release.get`、`ust:provider.call`、`ust:provider.execute`。`sui-master` 的 `feature/ai-integration-foundation` 分支已加入 `ust:provider.execute` 的显式初始化注册；部署包含该修改的版本并完成启动权限初始化后，该权限会出现在总控权限管理中。MCP 按 Manifest 工具 ID 映射权限；`resource.renew.batch` 复用 `ust:resource.renew`。管理员仍须单独给 AI 专用管理员分配 `ust:provider.execute`，否则总控继续拒绝。不得把 `ust:provider.call` 只读权限借给写操作。MCP 不自动授予权限。
 - `SUI_MCP_UST_MASTER_ID` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须显式设置，禁止猜测。
 - UST 本身不验证 Master 管理员身份或角色，也不接收调用方自报的权限字段。UST 继续负责参数校验、业务规则、幂等和实际执行；SSH 用户直接执行本机 UST CLI 时仍按本机 SSH 访问边界视为管理员。
 - MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
