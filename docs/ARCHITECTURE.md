@@ -203,9 +203,11 @@ UST MCP 工具覆盖其稳定 Tool Contract：
 
 - `providers list`、`capabilities list` 用于发现供应商和服务能力；
 - `purchase`、`purchase.get`、`resource.get`、`resource.renew`、`resource.renew.get`、`resource.release`、`resource.release.get` 调用专用业务工具；
+- UST Manifest 是工具定义的唯一事实来源；MCP 通过 `ust tools list` 读取 Manifest，并按工具 ID 动态注册 MCP Tools。
+- Manifest Schema 转换不支持的约束必须失败关闭，不允许为方便注册而放宽输入约束。
 - `provider.call` 调用供应商目录中任意 `effect: read` 工作流。
 
-采购、续费和释放的 JSON 输入由 UST 契约负责校验；MCP 不按 VPS、域名、住宅 IP 或供应商创建专用代码。供应商操作清单由 `providers list` 返回，任意只读 workflow 通过通用 `ust_provider_call` 暴露。写操作不能借 `provider.call` 绕过 UST 的幂等、资源身份和结果未知保护。
+采购、续费和释放的 JSON 输入由 UST 契约负责校验；MCP 不按 VPS、域名、住宅 IP 或供应商创建专用代码。供应商操作清单由 `providers list` 返回，任意只读 workflow 由 Manifest 中的 `provider.call` 动态注册为 `ust_provider_call`。写操作不能借 `provider.call` 绕过 UST 的幂等、资源身份和结果未知保护。
 
 UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 仅继承 `UST_CONFIG_DIR`、`UST_DB_PATH` 等运行环境变量，不读取或保存供应商密钥。可用 `UST_BIN` 指定 CLI 路径；默认从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
 
