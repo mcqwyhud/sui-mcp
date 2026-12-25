@@ -9,7 +9,7 @@ import { SystemCredentialStore } from "./credentials/keyring-credential-store.js
 import { runCredentialCommand } from "./credentials/credential-cli.js";
 import { MasterHttpClient } from "./http/master-http-client.js";
 import { MasterToolCatalog } from "./openapi/master-tool-catalog.js";
-import { UstToolCatalog } from "./ust/ust-tool-catalog.js";
+import { UstCliClient, UstToolCatalog } from "./ust/ust-tool-catalog.js";
 
 function isMissingFile(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error
@@ -34,7 +34,39 @@ async function main(): Promise<void> {
   const auth = new AuthManager(registry, credentials);
   const http = new MasterHttpClient(registry, auth);
   const masterCatalog = new MasterToolCatalog(registry, http);
-  const ustCatalog = new UstToolCatalog();
+  const enabledMasters = registry.listEnabled();
+  const configuredUstMasterId = process.env.SUI_MCP_UST_MASTER_ID?.trim();
+  const ustMasterId = configuredUstMasterId
+    || (enabledMasters.length === 1 ? enabledMasters[0].id : undefined);
+
+  const authorizeUst = async (permissionCode: string): Promise<boolean> => {
+    if (!ustMasterId) {
+      throw new Error("UST 权限校验未配置唯一总控。请设置 SUI_MCP_UST_MASTER_ID；不能自动猜测总控实例。");
+    }
+    const response = await http.request(ustMasterId, {
+      method: "POST",
+      path: "/api/auth/check-permission",
+      body: { permissionCode }
+    });
+    if (response.status === 401) {
+      throw new Error("总控管理员认证失败，UST 调用已拒绝。");
+    }
+    if (response.status === 403) return false;
+    if (response.status < 200 || response.status >= 300
+      || typeof response.body !== "object" || response.body === null || Array.isArray(response.body)) {
+      throw new Error("总控权限校验接口返回异常，UST 调用已拒绝。");
+    }
+    const envelope = response.body as { code?: unknown; data?: unknown };
+    if (envelope.code !== 200 || typeof envelope.data !== "object"
+      || envelope.data === null || Array.isArray(envelope.data)) {
+      throw new Error("总控权限校验响应格式无效，UST 调用已拒绝。");
+    }
+    const data = envelope.data as { permissionCode?: unknown; allowed?: unknown };
+    return data.permissionCode === permissionCode && data.allowed === true;
+  };
+
+  const ustCli = new UstCliClient(undefined, undefined, authorizeUst);
+  const ustCatalog = new UstToolCatalog(ustCli);
 
   // Master 工具按 OpenAPI 动态加载；UST 工具独立注册，UST 未安装不影响 SUI Master 工具。
   await masterCatalog.refresh();
