@@ -101,3 +101,15 @@ test("preserves minProperties and fails closed on unsupported JSON Schema keywor
     required: ["missing"]
   }), /required 字段未在 properties 中声明/);
 });
+
+test("rejects manifest IDs that collide after MCP name normalization", () => {
+  const makeTool = (id) => ({ ...baseTool, id });
+  assert.throws(() => parseUstManifest({
+    schemaVersion: 1,
+    tools: [makeTool("resource.renew"), makeTool("resource_renew")]
+  }), /名称冲突/);
+  assert.throws(() => parseUstManifest({
+    schemaVersion: 1,
+    tools: [makeTool("a".repeat(65))]
+  }), /无效工具定义/);
+});
