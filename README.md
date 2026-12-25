@@ -189,20 +189,17 @@ Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST 
 - 如需指定路径，可设置环境变量 `UST_BIN`。
 - UST 自己通过 `UST_CONFIG_DIR`、`UST_DB_PATH` 管理配置、供应商凭证和幂等数据库；Sui MCP 原样继承这些环境变量，不复制或保存 UST 密钥。
 
-新增 MCP 工具：
+MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
 
-| 工具 | 能力 |
-| --- | --- |
-| `ust_status` | 检查 CLI 版本及可用状态 |
-| `ust_list_providers` | 列出全部已配置供应商及操作 |
-| `ust_list_capabilities` | 列出全部服务能力类别 |
-| `ust_purchase` / `ust_purchase_status` | 通用采购及状态查询 |
-| `ust_get_resource` | 查询任意类别资源 |
-| `ust_renew_resource` / `ust_renew_status` | 通用续费及状态查询 |
-| `ust_release_resource` / `ust_release_status` | 通用释放及状态查询 |
-| `ust_provider_call` | 调用供应商任意已配置只读工作流 |
+- UST 提供 `ust tools list`，直接输出 `internal/toolhandler/tools.json` 对应的版本化 Manifest；不复制第二份工具清单。
+- MCP 启动时读取 Manifest，按 `id`、`description`、`effect` 和 `inputSchema` 动态注册工具，工具名为 `ust_` + 工具 ID（点号转换为下划线）。
+- 新增普通 UST 工具只需更新 UST Handler 与 Manifest，MCP 无需为每个工具增加手写注册代码。
+- `ust_status`、`ust_list_providers`、`ust_list_capabilities` 是 MCP 的本地诊断/目录辅助工具，不属于 UST Manifest。
+- UST 未安装或 Manifest 无效时，MCP 仍可启动 Master 工具，但不会注册不完整的 UST 动态工具。
 
-采购、续费和释放的请求体遵循 UST 的 JSON Tool Contract，不在 MCP 中为 VPS、域名、住宅 IP 或供应商分别建模。新增供应商或服务类别只需更新 UST 配置。采购、续费和释放通过 MCP `input_required` 向客户端请求单独确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用写工具继续负责幂等、资源身份校验及 result_unknown 保护；只读 `provider.call` 不能执行写工作流。
+Manifest 的 `effect` 只决定 MCP 是否请求用户确认，不代表授权。每次工具调用仍由 MCP 使用 AI 专用管理员 JWT 向选定 Master 调用 `/api/auth/check-permission`，并且必须使用 Master 已定义的权限码。当前 Master 没有 `provider.execute` 对应的独立权限，因此该工具不会注册；`resource.renew.batch` 复用 Master 已有的 `ust:resource.renew` 续费权限。不会借用只读权限授权写操作，也不会擅自修改 Master。
+
+采购、续费、释放和其他 Manifest 写操作由 MCP `input_required` 请求确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用业务入口继续负责幂等、资源身份校验及 result_unknown 保护；`provider.call` 不能执行写工作流。
 
 UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的现有工具。MCP 对 UST 子进程使用无 Shell 参数调用、输入/输出大小限制和执行超时；超时写操作结果可能未知，必须先查询状态再决定后续动作。
 
