@@ -426,7 +426,12 @@ export class UstToolCatalog {
       server.registerTool(name, {
         title,
         description: tool.description,
-        inputSchema
+        inputSchema,
+        annotations: {
+          readOnlyHint: tool.effect === "read",
+          destructiveHint: tool.effect === "destructive",
+          openWorldHint: true
+        }
       }, async (input, extra) => {
         if (tool.effect !== "read") {
           const operation = tool.effect === "destructive"
