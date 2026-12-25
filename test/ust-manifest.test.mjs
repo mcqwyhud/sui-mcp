@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseUstManifest, ustJsonSchemaToZod } from "../dist/ust/ust-tool-catalog.js";
+
+const baseTool = {
+  id: "resource.release",
+  description: "Release a resource.",
+  effect: "destructive",
+  inputSchema: {
+    type: "object",
+    properties: {
+      provider_id: { type: "string", minLength: 1 },
+      resource_ids: {
+        type: "array",
+        items: { type: "string", minLength: 1 },
+        minItems: 1,
+        maxItems: 20,
+        uniqueItems: true
+      },
+      idempotency_key: { type: "string", minLength: 1 }
+    },
+    required: ["provider_id", "resource_ids", "idempotency_key"],
+    additionalProperties: false
+  }
+};
+
+test("parses versioned UST manifest and preserves tool effects", () => {
+  const manifest = parseUstManifest({ schemaVersion: 1, tools: [baseTool] });
+  assert.equal(manifest.schemaVersion, 1);
+  assert.equal(manifest.tools.length, 1);
+  assert.equal(manifest.tools[0].effect, "destructive");
+});
+
+test("rejects duplicate IDs and unsupported manifest versions", () => {
+  assert.throws(() => parseUstManifest({ schemaVersion: 2, tools: [baseTool] }), /schemaVersion/);
+  assert.throws(() => parseUstManifest({ schemaVersion: 1, tools: [baseTool, baseTool] }), /重复工具 ID/);
+});
+
+test("manifest schema enforces required fields, strict objects and unique arrays", () => {
+  const schema = ustJsonSchemaToZod(baseTool.inputSchema);
+  assert.equal(schema.safeParse({
+    provider_id: "provider-a",
+    resource_ids: ["resource-a", "resource-b"],
+    idempotency_key: "request-1"
+  }).success, true);
+  assert.equal(schema.safeParse({
+    provider_id: "provider-a",
+    resource_ids: ["resource-a", "resource-a"],
+    idempotency_key: "request-1"
+  }).success, false);
+  assert.equal(schema.safeParse({
+    provider_id: "provider-a",
+    resource_ids: ["resource-a"],
+    idempotency_key: "request-1",
+    extra: true
+  }).success, false);
+  assert.equal(schema.safeParse({
+    provider_id: "provider-a",
+    resource_ids: [],
+    idempotency_key: "request-1"
+  }).success, false);
+});
+
+test("manifest schema enforces const values and numeric bounds", () => {
+  const schema = ustJsonSchemaToZod({
+    type: "object",
+    properties: {
+      unit: { type: "string", const: "day" },
+      count: { type: "integer", minimum: 1, maximum: 360 }
+    },
+    required: ["unit", "count"],
+    additionalProperties: false
+  });
+  assert.equal(schema.safeParse({ unit: "day", count: 30 }).success, true);
+  assert.equal(schema.safeParse({ unit: "month", count: 30 }).success, false);
+  assert.equal(schema.safeParse({ unit: "day", count: 361 }).success, false);
+});
