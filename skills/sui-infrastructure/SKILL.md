@@ -29,7 +29,7 @@ SUI-MCP 与 AI 客户端品牌无关。不要假设用户使用某个特定客�
 4. 处理子控/S-UI 任务时，确认总控查询/执行工具确实已注册，并从实时工具定义中读取操作名称和参数 Schema。
 5. 如果所需能力缺失、被排除、不受支持、不可用或权限不足，应明确说明。不得虚构接口、工具名、操作名、字段或执行成功结果。
 
-工具已注册不代表当前账号一定有权限。权限和数据范围始终由 SUI Master 裁决。
+工具已注册不代表当前账号一定有权限。权限和数据范围始终由 SUI Master 裁决。UST 动态工具按 `ust:<tool-id>` 向总控逐次申请授权；`resource.renew.batch` 使用 `ust:resource.renew`，通用 `provider.execute` 需要 AI 专用管理员明确持有 `ust:provider.execute`。MCP 的确认提示不替代总控授权，`provider.call` 只读能力不能用于执行写操作。
 
 ## 资源与节点概念
 
