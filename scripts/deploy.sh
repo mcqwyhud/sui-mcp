@@ -4,11 +4,11 @@ set -Eeuo pipefail
 APP_NAME="sui-mcp"
 NODE_MAJOR="${SUI_MCP_NODE_MAJOR:-26}"
 MIN_NODE_MAJOR=24
-INSTALL_ROOT="${SUI_MCP_HOME:-$HOME/.local/opt/$APP_NAME}"
+INSTALL_ROOT="${SUI_MCP_HOME:-$PWD}"
 APP_DIR="$INSTALL_ROOT/app"
 RUNTIME_DIR="$INSTALL_ROOT/runtime"
-BIN_DIR="${SUI_MCP_BIN_DIR:-$HOME/.local/bin}"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$APP_NAME"
+BIN_DIR="${SUI_MCP_BIN_DIR:-$INSTALL_ROOT/bin}"
+CONFIG_DIR="${SUI_MCP_CONFIG_DIR:-$INSTALL_ROOT/config}"
 CONFIG_FILE="$CONFIG_DIR/masters.json"
 COMMAND_PATH="$BIN_DIR/$APP_NAME"
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -204,7 +204,7 @@ print_config() {
 usage() {
   cat <<EOF
 用法：$0 <install|update|uninstall|print-config> [--purge-config]
-  install        安装依赖、编译并安装到当前用户目录
+  install        安装依赖、编译并安装到当前命令目录
   update         从当前 Git 分支快进更新，再重新安装
   uninstall      删除程序和运行时，保留配置与凭证
   print-config   输出 AI 客户端 STDIO 配置
