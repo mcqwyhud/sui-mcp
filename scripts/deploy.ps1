@@ -120,6 +120,7 @@ function Write-Launcher {
         $Launcher = @"
 @echo off
 set "PATH=$NodeDir;%PATH%"
+cd /d "$InstallRoot"
 "$script:NodeExe" "$AppDir\dist\index.js" --config "$ConfigFile" %*
 "@
         Set-Content -Path $TempLauncher -Value $Launcher -Encoding ASCII
