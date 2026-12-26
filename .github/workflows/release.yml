@@ -1,0 +1,99 @@
+name: MCP Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-latest
+            archive: zip
+          - platform: linux-x64
+            os: ubuntu-latest
+            archive: tar.gz
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            archive: tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate release version
+        shell: bash
+        run: |
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          test "$PACKAGE_VERSION" = "$TAG_VERSION" || {
+            echo "Tag $TAG_VERSION does not match package.json version $PACKAGE_VERSION"
+            exit 1
+          }
+      - name: Generate lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install build dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run check
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Assemble runtime package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME}"
+          STAGE="$RUNNER_TEMP/sui-mcp-release"
+          mkdir -p "$STAGE/app" "$STAGE/config"
+          cp package.json package-lock.json "$STAGE/app/"
+          cp -R dist "$STAGE/app/dist"
+          cp config/masters.example.json "$STAGE/config/"
+          npm ci --prefix "$STAGE/app" --omit=dev --ignore-scripts --no-audit --no-fund
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a "$RUNNER_TEMP/sui-mcp-$VERSION-${{ matrix.platform }}.zip" "$STAGE/*" -r
+          else
+            tar -czf "$RUNNER_TEMP/sui-mcp-$VERSION-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
+          fi
+      - name: Upload runtime package
+        uses: actions/upload-artifact@v4
+        with:
+          name: sui-mcp-${{ matrix.platform }}
+          path: ${{ runner.temp }}/sui-mcp-${{ github.ref_name }}-${{ matrix.platform }}.${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: sui-mcp-*
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum sui-mcp-* > SHA256SUMS
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/sui-mcp-*
+            release-assets/SHA256SUMS
