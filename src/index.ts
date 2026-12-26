@@ -18,6 +18,7 @@ import { AuthManager } from "./auth/auth-manager.js";
 import { SystemCredentialStore } from "./credentials/keyring-credential-store.js";
 import { runCredentialCommand } from "./credentials/credential-cli.js";
 import { MasterHttpClient } from "./http/master-http-client.js";
+import type { McpOAuthConfig } from "./http/master-http-client.js";
 import { MasterToolCatalog } from "./openapi/master-tool-catalog.js";
 import { UstCliClient, UstToolCatalog } from "./ust/ust-tool-catalog.js";
 
@@ -46,14 +47,17 @@ function parseScopes(value: unknown): string[] {
   return [];
 }
 
-async function startHttpServer(createServer: (context?: McpRequestContext) => McpServer): Promise<void> {
-  const issuer = process.env.SUI_MCP_OAUTH_ISSUER?.trim();
-  const clientId = process.env.SUI_MCP_OAUTH_CLIENT_ID?.trim();
-  const clientSecret = process.env.SUI_MCP_OAUTH_CLIENT_SECRET;
-  const resourceValue = process.env.SUI_MCP_RESOURCE_URL?.trim();
-  const masterId = process.env.SUI_MCP_OAUTH_MASTER_ID?.trim();
+async function startHttpServer(
+  createServer: (context?: McpRequestContext) => McpServer,
+  oauthConfig: McpOAuthConfig,
+  masterId: string
+): Promise<void> {
+  const issuer = oauthConfig.issuer.trim();
+  const clientId = oauthConfig.clientId.trim();
+  const clientSecret = oauthConfig.clientSecret;
+  const resourceValue = oauthConfig.resourceUrl.trim();
   if (!issuer || !clientId || !clientSecret || !resourceValue || !masterId) {
-    throw new Error("HTTP OAuth 模式缺少配置：SUI_MCP_OAUTH_ISSUER、SUI_MCP_OAUTH_CLIENT_ID、SUI_MCP_OAUTH_CLIENT_SECRET、SUI_MCP_RESOURCE_URL、SUI_MCP_OAUTH_MASTER_ID。");
+    throw new Error("HTTP OAuth 配置不完整：请检查总控 OIDC Issuer、MCP Client 凭据、MCP Resource URL 及 Master 绑定。");
   }
   const issuerBase = issuer.endsWith("/") ? issuer : issuer + "/";
   const resourceUrl = new URL(resourceValue);
@@ -150,15 +154,52 @@ async function main(): Promise<void> {
   const registry = await loadRegistry();
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
-  const http = new MasterHttpClient(registry, auth);
-  const masterCatalog = new MasterToolCatalog(registry, http);
+  const transport = (process.env.SUI_MCP_TRANSPORT || "stdio").trim().toLowerCase();
   const enabledMasters = registry.listEnabled();
+  const configuredOAuthMasterId = process.env.SUI_MCP_OAUTH_MASTER_ID?.trim();
+  const oauthMasterId = configuredOAuthMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
+  let oauthConfig: McpOAuthConfig | undefined;
+  if (transport === "http" || transport === "both") {
+    if (!oauthMasterId) {
+      throw new Error("HTTP OAuth 模式无法确定身份总控；多总控环境请设置 SUI_MCP_OAUTH_MASTER_ID。");
+    }
+    const bootstrapClient = new MasterHttpClient(registry, auth);
+    const credentialResponse = await bootstrapClient.request(oauthMasterId, {
+      method: "GET",
+      path: "/api/ai-platform/mcp-credentials"
+    });
+    if (credentialResponse.status !== 200 || typeof credentialResponse.body !== "object"
+      || credentialResponse.body === null || Array.isArray(credentialResponse.body)) {
+      throw new Error("无法从总控读取 MCP OAuth 配置；请检查管理员凭证及 read:mcp-credentials 权限。");
+    }
+    const envelope = credentialResponse.body as { code?: unknown; data?: unknown };
+    if (envelope.code !== 200 || typeof envelope.data !== "object"
+      || envelope.data === null || Array.isArray(envelope.data)) {
+      throw new Error("总控返回的 MCP OAuth 配置响应无效；请检查 read:mcp-credentials 权限及 AI 平台配置。");
+    }
+    const data = envelope.data as Record<string, unknown>;
+    if (typeof data.issuer !== "string" || !data.issuer.trim()
+      || typeof data.clientId !== "string" || !data.clientId.trim()
+      || typeof data.clientSecret !== "string" || !data.clientSecret
+      || typeof data.resourceUrl !== "string" || !data.resourceUrl.trim()) {
+      throw new Error("总控 MCP OAuth 配置不完整：必须配置 OIDC Issuer、MCP Client ID、MCP Client Secret 和 MCP Resource URL。");
+    }
+    oauthConfig = Object.freeze({
+      issuer: data.issuer.trim(),
+      clientId: data.clientId.trim(),
+      clientSecret: data.clientSecret,
+      resourceUrl: data.resourceUrl.trim()
+    });
+    console.error("[sui-mcp] 已通过总控管理员凭证安全读取 MCP OAuth 配置。");
+  }
+  const http = new MasterHttpClient(registry, auth, fetch, oauthConfig);
+  const masterCatalog = new MasterToolCatalog(registry, http);
   const configuredUstMasterId = process.env.SUI_MCP_UST_MASTER_ID?.trim();
   const ustMasterId = configuredUstMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
 
   const authorizeUst = async (permissionCode: string, subjectToken?: string): Promise<boolean> => {
     if (!ustMasterId) throw new Error("UST 权限校验未配置唯一总控。请设置 SUI_MCP_UST_MASTER_ID。");
-    if (subjectToken && process.env.SUI_MCP_OAUTH_MASTER_ID?.trim() !== ustMasterId) {
+    if (subjectToken && oauthMasterId !== ustMasterId) {
       throw new Error("当前 OAuth 管理员身份与 UST 授权总控不匹配，拒绝执行。");
     }
     const response = await http.request(ustMasterId, {
@@ -199,14 +240,16 @@ async function main(): Promise<void> {
     return server;
   }
 
-  const transport = (process.env.SUI_MCP_TRANSPORT || "stdio").trim().toLowerCase();
   if (transport === "stdio" || transport === "both") {
     void serveStdio(createServer, {
       onerror: (error) => console.error("[sui-mcp] MCP STDIO 错误：", error)
     });
     console.error("[sui-mcp] STDIO MCP 服务已启动。");
   }
-  if (transport === "http" || transport === "both") await startHttpServer(createServer);
+  if (transport === "http" || transport === "both") {
+    if (!oauthConfig || !oauthMasterId) throw new Error("HTTP OAuth 配置同步失败。");
+    await startHttpServer(createServer, oauthConfig, oauthMasterId);
+  }
   if (transport !== "stdio" && transport !== "http" && transport !== "both") {
     throw new Error("SUI_MCP_TRANSPORT 仅支持 stdio、http 或 both。");
   }
