@@ -27,7 +27,7 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 保存已配置的 Master 实例。每个实例具有稳定的本地标识、名称、固定的基础 URL、启用状态、OpenAPI 文档路径和凭证引用。`baseUrl` 是完整基础地址，格式为 `https://域名或IP:端口/可选部署前缀`；协议、主机、端口和反向代理子路径统一放在该 URL 中，不另设容易产生歧义的 host/port 字段。例如 `https://master.example.com:8443`、`https://192.0.2.10:9443` 或 `https://master.example.com:8443/sui`。认证接口、OpenAPI 路径和业务 API 都相对于该基础地址构建。远程 Master 必须使用 HTTPS；仅 localhost/回环地址允许 HTTP。配置文件带 schemaVersion，启动时严格校验 ID 唯一性、URL 协议和字段范围。注册表由本地配置控制，不能由 MCP 调用方临时指定目标。
 
-当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录。MCP 运行配置集中在 masters.json 的 runtime 节点，CLI 使用 --config 指定路径；SUI_MCP_CONFIG 仅保留为旧部署方式的路径兼容入口。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
+当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录。MCP 运行配置集中在 masters.json 的 runtime 节点，CLI 使用 --config 指定路径；`--config <path>` 仅保留为旧部署方式的路径兼容入口。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
 
 ### CredentialProvider / AuthManager（凭证提供器与认证管理器）
 
