@@ -120,7 +120,6 @@ function Write-Launcher {
         $Launcher = @"
 @echo off
 set "PATH=$NodeDir;%PATH%"
-set "SUI_MCP_CONFIG=$ConfigFile"
 "$script:NodeExe" "$AppDir\dist\index.js" --config "$ConfigFile" %*
 "@
         Set-Content -Path $TempLauncher -Value $Launcher -Encoding ASCII
