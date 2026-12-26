@@ -49,8 +49,8 @@ S-UI 远程管理代码已在 `sui-core`、`sui-agent` 和 `sui-master` 对应�
 - 使用官方 MCP TypeScript SDK v2，服务端依赖固定为 `@modelcontextprotocol/server` 2.6.0。
 - 使用 Zod 4 定义和校验 MCP Tool 输入 Schema，使用 TypeScript 严格类型检查。
 - 使用 `@napi-rs/keyring` 将管理员凭证保存到 Windows Credential Manager / Linux Secret Service；Linux 不可用 Secret Service 时明确失败，不回退到临时密钥环。
-- 第一版不引入 Web 框架、Spring 类框架或数据库；先使用 STDIO 传输，工具处理逻辑与传输层解耦。
-- 后续增加 Streamable HTTP 前，必须先完成客户端认证、Origin/Host 校验、TLS/反向代理约束、速率限制和会话主体绑定设计。
+- 默认使用 STDIO；同时支持基于官方 MCP SDK v2、Express 的 Streamable HTTP OAuth 传输。两种传输复用同一套工具目录与业务处理逻辑。
+- HTTP 模式通过 Master OIDC Introspection 验证用户令牌、通过 RFC 8693 Token Exchange 执行短期委托，并强制 Host allowlist / HTTPS 反向代理部署约束。
 - Linux 部署目标覆盖 x86_64 和 ARM64；Windows 首期目标为 x64，ARM64 需在对应设备上验证。部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
 
 ## 一键部署
@@ -79,7 +79,7 @@ bash scripts/deploy.sh print-config
 
 Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
-STDIO MCP 进程由 AI 客户端启动，因此脚本必须运行在 AI 客户端能够启动该进程的主机上。把程序安装到远程 VPS 并不会自动提供远程 MCP 连接；远程连接将在未来 Streamable HTTP 阶段实现。
+STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上以 `SUI_MCP_TRANSPORT=http` 部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
 
 ## Master 连接配置
 
@@ -144,7 +144,7 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 4. 将 `print-config` 输出的 STDIO 配置加入 AI 客户端。
 5. 重启/刷新 AI 客户端连接，并调用 `sui_master_status`、`sui_refresh_tools`。
 
-**注意：** 仅向 AI 客户端提供 GitHub 仓库地址或 Master API 地址，不会自动建立 MCP 连接。STDIO MCP 必须安装在 AI 客户端能够启动本地进程的机器上。远程 HTTP MCP 尚未实现。
+**注意：** 仅向 AI 客户端提供 GitHub 仓库地址或 Master API 地址，不会自动建立 MCP 连接。上面的安装方式仅配置本地 STDIO；远程客户端应连接已部署的 Streamable HTTP MCP Resource URL，并按 [Remote HTTP OAuth](docs/REMOTE_HTTP_OAUTH.md) 配置总控授权。
 
 
 
@@ -177,7 +177,7 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 凭证只会在本机交互式终端输入，并保存到操作系统密钥库；不要通过 AI 对话传递密码。UST CLI 仍是独立可选依赖，未安装 UST 不影响 SUI Master 工具。
 
-客户端如果不支持 VS Code 安装链接，仍可使用上面的通用 STDIO 配置。该方式不提供远程 HTTP MCP，也不代表所有客户端都能自动修改自己的配置文件。
+客户端如果不支持 VS Code 安装链接，仍可使用上面的通用 STDIO 配置。该方式仅提供本地 STDIO 连接；远程 HTTP MCP 需单独部署服务，也不代表所有客户端都能自动修改自己的配置文件。
 
 ## UST 通用服务工具
 
