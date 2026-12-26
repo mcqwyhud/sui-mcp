@@ -77,7 +77,7 @@ bash scripts/deploy.sh print-config
 
 更新前先更新本地 Git 工作区，再执行 `.\scripts\deploy.ps1 -Action update`。卸载使用 `.\scripts\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
 
-Linux 和 Windows 脚本均默认以执行安装命令时的当前目录作为安装根目录：程序位于 `./app`，运行时位于 `./runtime`，启动器位于 `./bin`，Master 配置位于 `./config/masters.json`。可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
+Linux 和 Windows 脚本均默认以执行安装命令时的当前目录下的 `sui-mcp/` 作为安装根目录：程序位于 `./sui-mcp/app`，运行时位于 `./runtime`，启动器位于 `./bin`，Master 配置位于 `./config/masters.json`。可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
 STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上将配置文件中的 `runtime.transport` 设置为 `http`，部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
 
@@ -204,7 +204,7 @@ Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST 
 
 - 默认从当前进程 PATH 查找 `ust`。
 - 如需指定路径，在配置文件 `runtime.ust.binaryPath` 中填写。
-- UST 自己通过 `UST_CONFIG_DIR`、`UST_DB_PATH` 管理配置、供应商凭证和幂等数据库；这些仍属于 UST 自身配置，不由 MCP 复制或保存。
+- UST 自己通过安装目录中的 `ust.yaml` 管理配置，供应商配置和明文凭证位于 `config/`，SQLite 幂等数据库默认位于 `data/state.db`；这些仍属于 UST 自身配置，不由 MCP 复制或保存。
 
 MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
 
