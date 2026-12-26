@@ -242,18 +242,18 @@ export class UstCliClient {
     }
   }
 
-  async version(): Promise<string> {
-    await this.#requirePermission("ust:status");
+  async version(subjectToken?: string): Promise<string> {
+    await this.#requirePermission("ust:status", subjectToken);
     return (await this.#run(["version"])).trim();
   }
 
-  async listProviders(): Promise<unknown> {
-    await this.#requirePermission("ust:providers.list");
+  async listProviders(subjectToken?: string): Promise<unknown> {
+    await this.#requirePermission("ust:providers.list", subjectToken);
     return this.#json(["providers", "list"]);
   }
 
-  async listCapabilities(): Promise<unknown> {
-    await this.#requirePermission("ust:capabilities.list");
+  async listCapabilities(subjectToken?: string): Promise<unknown> {
+    await this.#requirePermission("ust:capabilities.list", subjectToken);
     return this.#json(["capabilities", "list"]);
   }
 
@@ -268,12 +268,12 @@ export class UstCliClient {
     return parseUstManifest(parsed);
   }
 
-  async authorize(toolId: string): Promise<void> {
-    await this.#requirePermission(ustPermissionCodeForTool(toolId));
+  async authorize(toolId: string, subjectToken?: string): Promise<void> {
+    await this.#requirePermission(ustPermissionCodeForTool(toolId), subjectToken);
   }
 
-  async call(toolId: string, input: unknown): Promise<unknown> {
-    await this.authorize(toolId);
+  async call(toolId: string, input: unknown, subjectToken?: string): Promise<unknown> {
+    await this.authorize(toolId, subjectToken);
     return this.callAfterAuthorization(toolId, input);
   }
 
