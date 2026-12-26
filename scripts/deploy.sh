@@ -226,7 +226,10 @@ main() {
       require_linux
       install_app
       ;;
-    update)\n      install_app\n      ;;\n    uninstall)
+    update)
+      install_app
+      ;;
+    uninstall)
       uninstall_app "${2:-}"
       ;;
     print-config)
