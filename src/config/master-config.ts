@@ -64,8 +64,6 @@ export type MasterRegistryConfig = Readonly<{
 
 export function getDefaultConfigPath(explicitPath?: string): string {
   if (explicitPath?.trim()) return path.resolve(explicitPath);
-  // SUI_MCP_CONFIG is retained only as a legacy bootstrap path override.
-  if (process.env.SUI_MCP_CONFIG?.trim()) return path.resolve(process.env.SUI_MCP_CONFIG);
   if (process.platform === "win32" && process.env.APPDATA) {
     return path.join(process.env.APPDATA, "sui-mcp", "masters.json");
   }
