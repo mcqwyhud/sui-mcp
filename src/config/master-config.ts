@@ -150,7 +150,7 @@ export async function loadMasterRegistryConfig(configPath = getDefaultConfigPath
       ...(result.data.runtime.oauthMasterId ? { oauthMasterId: result.data.runtime.oauthMasterId } : {}),
       ...(result.data.runtime.ustMasterId ? { ustMasterId: result.data.runtime.ustMasterId } : {}),
       http: Object.freeze({ ...result.data.runtime.http, allowedHosts: Object.freeze([...result.data.runtime.http.allowedHosts]) }),
-      ust: Object.freeze({ ...result.data.runtime.ust })
+      ust: Object.freeze(result.data.runtime.ust.binaryPath ? { binaryPath: result.data.runtime.ust.binaryPath } : {})
     })
   });
 }
