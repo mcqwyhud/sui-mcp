@@ -64,7 +64,7 @@ jobs:
           cp config/masters.example.json "$STAGE/config/"
           npm ci --prefix "$STAGE/app" --omit=dev --ignore-scripts --no-audit --no-fund
           if [ "${{ matrix.archive }}" = "zip" ]; then
-            7z a "$TEMP_ROOT/sui-mcp-$VERSION-${{ matrix.platform }}.zip" "$STAGE/*" -r
+            (cd "$STAGE" && 7z a "$TEMP_ROOT/sui-mcp-$VERSION-${{ matrix.platform }}.zip" app config -r)
           else
             tar -czf "$TEMP_ROOT/sui-mcp-$VERSION-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
           fi
