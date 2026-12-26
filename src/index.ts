@@ -131,9 +131,9 @@ async function startHttpServer(
   const host = runtime.http.host;
   const port = runtime.http.port;
   const allowedHosts = [...runtime.http.allowedHosts];
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("SUI_MCP_HTTP_PORT 无效。");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("配置文件 runtime.http.port 无效。");
   if (host !== "127.0.0.1" && host !== "localhost" && allowedHosts.length === 0) {
-    throw new Error("非回环 HTTP 监听必须配置 SUI_MCP_HTTP_ALLOWED_HOSTS，拒绝启动无 Host 限制的服务。");
+    throw new Error("非回环 HTTP 监听必须在配置文件 runtime.http.allowedHosts 中设置 Host allowlist，拒绝启动无 Host 限制的服务。");
   }
 
   const app = createMcpExpressApp({ host, ...(allowedHosts.length ? { allowedHosts } : {}) });
@@ -172,7 +172,7 @@ async function main(): Promise<void> {
   let oauthConfig: McpOAuthConfig | undefined;
   if (transport === "http" || transport === "both") {
     if (!oauthMasterId) {
-      throw new Error("HTTP OAuth 模式无法确定身份总控；多总控环境请设置 SUI_MCP_OAUTH_MASTER_ID。");
+      throw new Error("HTTP OAuth 模式无法确定身份总控；多总控环境请在 runtime.oauthMasterId 中指定 Master ID。");
     }
     const bootstrapClient = new MasterHttpClient(registry, auth);
     const credentialResponse = await bootstrapClient.request(oauthMasterId, {
@@ -209,7 +209,7 @@ async function main(): Promise<void> {
   const ustMasterId = configuredUstMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
 
   const authorizeUst = async (permissionCode: string, subjectToken?: string): Promise<boolean> => {
-    if (!ustMasterId) throw new Error("UST 权限校验未配置唯一总控。请设置 SUI_MCP_UST_MASTER_ID。");
+    if (!ustMasterId) throw new Error("UST 权限校验未配置唯一总控。请在 runtime.ustMasterId 中指定 Master ID。");
     if (subjectToken && oauthMasterId !== ustMasterId) {
       throw new Error("当前 OAuth 管理员身份与 UST 授权总控不匹配，拒绝执行。");
     }
