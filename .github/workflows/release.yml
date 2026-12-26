@@ -56,16 +56,17 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME}"
-          STAGE="$RUNNER_TEMP/sui-mcp-release"
+          TEMP_ROOT="$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")"
+          STAGE="$TEMP_ROOT/sui-mcp-release"
           mkdir -p "$STAGE/app" "$STAGE/config"
           cp package.json package-lock.json "$STAGE/app/"
           cp -R dist "$STAGE/app/dist"
           cp config/masters.example.json "$STAGE/config/"
           npm ci --prefix "$STAGE/app" --omit=dev --ignore-scripts --no-audit --no-fund
           if [ "${{ matrix.archive }}" = "zip" ]; then
-            7z a "$RUNNER_TEMP/sui-mcp-$VERSION-${{ matrix.platform }}.zip" "$STAGE/*" -r
+            7z a "$TEMP_ROOT/sui-mcp-$VERSION-${{ matrix.platform }}.zip" "$STAGE/*" -r
           else
-            tar -czf "$RUNNER_TEMP/sui-mcp-$VERSION-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
+            tar -czf "$TEMP_ROOT/sui-mcp-$VERSION-${{ matrix.platform }}.tar.gz" -C "$STAGE" .
           fi
       - name: Upload runtime package
         uses: actions/upload-artifact@v4
