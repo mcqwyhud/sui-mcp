@@ -269,6 +269,19 @@ export class UstCliClient {
     return this.#json(["capabilities", "list"]);
   }
 
+  async configureProviderAfterAuthorization(
+    providerId: string,
+    profile: string,
+    credentials: Record<string, unknown>
+  ): Promise<unknown> {
+    const json = JSON.stringify(credentials);
+    if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
+      throw new UstCliError("UST credential input exceeds 1 MiB.");
+    }
+    return this.#json(["providers", "configure", providerId, profile, "-"], json);
+  }
+
+
   async listTools(): Promise<UstManifest> {
     const output = await this.#run(["tools", "list"]);
     if (Buffer.byteLength(output, "utf8") > MAX_MANIFEST_BYTES) {
@@ -478,6 +491,33 @@ export class UstToolCatalog {
       try { return result(await this.#cli.listCapabilities(ctx.http?.authInfo?.token)); }
       catch (error) { return failure(error); }
     });
+
+    server.registerTool("ust_configure_provider", {
+      title: "配置 UST 供应商凭据",
+      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先调用 ust_list_providers 查看 auth_profiles 中的 auth_type 和 fields；credentials 对象必须使用该认证类型对应的字段名。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers。只会返回保存字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行；保存前需要用户确认。",
+      inputSchema: z.object({
+        provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+        profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main"),
+        credentials: z.record(z.string(), z.unknown())
+      })
+    }, async (input, ctx) => {
+      try {
+        const token = ctx.http?.authInfo?.token;
+        await this.#cli.authorize("ust:admin", token);
+        const confirmation = requireWriteConfirmation(
+          ctx,
+          "配置供应商凭据（本地写入 credentials.yaml）",
+          { provider_id: input.provider_id, profile: input.profile, credentials: input.credentials }
+        );
+        if (confirmation !== true) return confirmation;
+        return result(await this.#cli.configureProviderAfterAuthorization(
+          input.provider_id, input.profile, input.credentials
+        ));
+      } catch (error) {
+        return failure(error);
+      }
+    });
+
 
     for (const tool of this.#manifest?.tools ?? []) {
       const inputSchema = ustJsonSchemaToZod(tool.inputSchema);
