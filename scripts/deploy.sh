@@ -81,6 +81,7 @@ write_launcher() {
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export PATH="$node_bin_dir:\$PATH"
+cd "$INSTALL_ROOT"
 exec node "$APP_DIR/dist/index.js" --config "$CONFIG_FILE" "\$@"
 EOF
   then
