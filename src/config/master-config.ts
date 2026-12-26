@@ -45,7 +45,7 @@ const RuntimeConfigSchema = z.object({
     port: z.number().int().min(1).max(65535).default(3000),
     allowedHosts: z.array(z.string().trim().min(1)).default([])
   }).strict().default({ host: "127.0.0.1", port: 3000, allowedHosts: [] }),
-  ust: z.object({ binaryPath: z.string().trim().min(1).optional() }).strict().default({})
+  ust: z.object({ binaryPath: z.string().trim().min(1).optional(), configPath: z.string().trim().min(1).optional() }).strict().default({})
 }).strict();
 
 const MasterRegistryConfigSchema = z.object({
@@ -55,7 +55,7 @@ const MasterRegistryConfigSchema = z.object({
 }).strict();
 
 export type MasterConfig = Readonly<z.infer<typeof MasterConfigSchema>>;
-export type RuntimeConfig = Readonly<{ transport: "stdio" | "http" | "both"; oauthMasterId?: string; ustMasterId?: string; http: Readonly<{ host: string; port: number; allowedHosts: readonly string[] }>; ust: Readonly<{ binaryPath?: string }> }>;
+export type RuntimeConfig = Readonly<{ transport: "stdio" | "http" | "both"; oauthMasterId?: string; ustMasterId?: string; http: Readonly<{ host: string; port: number; allowedHosts: readonly string[] }>; ust: Readonly<{ binaryPath?: string; configPath?: string }> }>;
 export type MasterRegistryConfig = Readonly<{
   schemaVersion: 1;
   masters: readonly MasterConfig[];
@@ -148,7 +148,7 @@ export async function loadMasterRegistryConfig(configPath = getDefaultConfigPath
       ...(result.data.runtime.oauthMasterId ? { oauthMasterId: result.data.runtime.oauthMasterId } : {}),
       ...(result.data.runtime.ustMasterId ? { ustMasterId: result.data.runtime.ustMasterId } : {}),
       http: Object.freeze({ ...result.data.runtime.http, allowedHosts: Object.freeze([...result.data.runtime.http.allowedHosts]) }),
-      ust: Object.freeze(result.data.runtime.ust.binaryPath ? { binaryPath: result.data.runtime.ust.binaryPath } : {})
+      ust: Object.freeze({ ...(result.data.runtime.ust.binaryPath ? { binaryPath: result.data.runtime.ust.binaryPath } : {}), ...(result.data.runtime.ust.configPath ? { configPath: result.data.runtime.ust.configPath } : {}) })
     })
   });
 }
