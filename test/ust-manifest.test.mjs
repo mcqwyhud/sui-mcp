@@ -34,6 +34,18 @@ test("parses versioned UST manifest and preserves tool effects", () => {
   assert.equal(manifest.tools[0].effect, "destructive");
 });
 
+test("accepts the reserved admin effect and rejects unknown effects", () => {
+  const adminManifest = parseUstManifest({
+    schemaVersion: 1,
+    tools: [{ ...baseTool, id: "system.configure", effect: "admin" }]
+  });
+  assert.equal(adminManifest.tools[0].effect, "admin");
+  assert.throws(() => parseUstManifest({
+    schemaVersion: 1,
+    tools: [{ ...baseTool, effect: "unknown" }]
+  }), /无效工具定义/);
+});
+
 test("rejects duplicate IDs and unsupported manifest versions", () => {
   assert.throws(() => parseUstManifest({ schemaVersion: 2, tools: [baseTool] }), /schemaVersion/);
   assert.throws(() => parseUstManifest({ schemaVersion: 1, tools: [baseTool, baseTool] }), /重复工具 ID/);
