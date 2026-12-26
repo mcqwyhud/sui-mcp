@@ -196,10 +196,7 @@ print_config() {
   printf '  "mcpServers": {\n'
   printf '    "sui-mcp": {\n'
   printf '      "command": "%s",\n' "$COMMAND_PATH"
-  printf '      "args": [],\n'
-  printf '      "env": {\n'
-  printf '        "SUI_MCP_CONFIG": "%s"\n' "$CONFIG_FILE"
-  printf '      }\n'
+  printf '      "args": ["--config", "%s"]\n' "$CONFIG_FILE"
   printf '    }\n'
   printf '  }\n'
   printf '}\n'
