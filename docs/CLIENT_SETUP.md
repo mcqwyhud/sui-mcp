@@ -35,12 +35,14 @@ Sui MCP 使用官方 MCP TypeScript SDK，通过 **STDIO** 与 AI 客户端通�
 bash scripts/deploy.sh install
 ```
 
-默认安装目录：
+默认安装目录就是执行安装命令时的当前目录（可用 `SUI_MCP_HOME` 显式覆盖）：
 
-- 程序：`~/.local/opt/sui-mcp/app`
-- 启动命令：`~/.local/bin/sui-mcp`
-- Master 配置：`~/.config/sui-mcp/masters.json`（遵循 `XDG_CONFIG_HOME`）
-- 安装脚本使用标准用户目录安装并保存配置；需要指定配置文件时，在 MCP 启动参数中使用 `--config <path>`。
+- 程序：`./app`
+- Node.js 运行时（仅在本机没有合适 LTS 时安装）：`./runtime`
+- 启动命令：`./bin/sui-mcp`
+- Master 配置：`./config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
+
+安装脚本不会修改系统 PATH；使用脚本输出的完整启动命令，或自行将 `./bin` 加入 PATH。配置和凭证保存在安装目录中。
 
 ### Windows 10/11
 
@@ -97,7 +99,7 @@ bash scripts/deploy.sh install
 Linux：
 
 ```bash
-~/.local/bin/sui-mcp credentials set primary
+./bin/sui-mcp credentials set primary
 ```
 
 Windows PowerShell：
@@ -122,10 +124,10 @@ Windows PowerShell：
 Linux：
 
 ```bash
-~/.local/bin/sui-mcp print-config
+./bin/sui-mcp print-config
 ```
 
-Windows：在仓库目录中执行部署脚本重新输出配置片段：
+Windows：在安装目录中执行部署脚本重新输出配置片段：
 
 ```powershell
 .\scripts\deploy.ps1 -Action print-config
@@ -173,7 +175,7 @@ Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件
 
 这不是 npm 公共包发布：npx 会从公开 GitHub 仓库获取源码，再安装依赖并执行仓库的自动编译步骤。Sui MCP 仍不发布到 npm；`package.json` 的 `private: true` 是 npm 发布保护设置，与 GitHub 仓库的 Public 可见性无关。GitHub 是源码分发入口。
 
-首次使用前，先在本机创建 Master 配置文件。默认路径为 Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`；文件内容可从仓库的 [masters.example.json](https://github.com/mcqwyhud/sui-mcp/blob/main/config/masters.example.json) 复制，并将示例地址、名称和 `enabled` 修改为实际值。然后在本机交互式终端录入管理员凭证，将 `<master-id>` 替换为配置中已启用的 Master ID：
+首次使用前，先在本机创建 Master 配置文件。默认路径为 Windows/macOS/Linux 的安装脚本默认均使用当前安装目录下的 `config/masters.json`。直接使用 GitHub/npx 启动时，仍按系统标准用户配置目录查找 `masters.json`。；文件内容可从仓库的 [masters.example.json](https://github.com/mcqwyhud/sui-mcp/blob/main/config/masters.example.json) 复制，并将示例地址、名称和 `enabled` 修改为实际值。然后在本机交互式终端录入管理员凭证，将 `<master-id>` 替换为配置中已启用的 Master ID：
 
 ```bash
 npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
