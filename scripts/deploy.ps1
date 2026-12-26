@@ -49,12 +49,12 @@ function Get-Architecture {
     try {
         $OsArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
         if ($OsArchitecture -eq "X64") { return "x64" }
-        if ($OsArchitecture -eq "Arm64") { return "arm64" }
+        if ($OsArchitecture -eq "Arm64") { Stop-WithError "Windows ARM64 尚未纳入正式发布目标；当前正式支持 Windows x64。" }
     } catch {
         # 旧版运行时回退到环境变量识别。
     }
     if ($env:PROCESSOR_ARCHITEW6432 -eq "ARM64" -or $env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
-        return "arm64"
+        Stop-WithError "Windows ARM64 尚未纳入正式发布目标；当前正式支持 Windows x64。"
     }
     if ($env:PROCESSOR_ARCHITEW6432 -eq "AMD64" -or $env:PROCESSOR_ARCHITECTURE -eq "AMD64") {
         return "x64"
