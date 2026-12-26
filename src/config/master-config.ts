@@ -146,7 +146,9 @@ export async function loadMasterRegistryConfig(configPath = getDefaultConfigPath
       Object.freeze({ ...master, baseUrl: new URL(master.baseUrl).toString().replace(/\/+$/, "") })
     )),
     runtime: Object.freeze({
-      ...result.data.runtime,
+      transport: result.data.runtime.transport,
+      ...(result.data.runtime.oauthMasterId ? { oauthMasterId: result.data.runtime.oauthMasterId } : {}),
+      ...(result.data.runtime.ustMasterId ? { ustMasterId: result.data.runtime.ustMasterId } : {}),
       http: Object.freeze({ ...result.data.runtime.http, allowedHosts: Object.freeze([...result.data.runtime.http.allowedHosts]) }),
       ust: Object.freeze({ ...result.data.runtime.ust })
     })
