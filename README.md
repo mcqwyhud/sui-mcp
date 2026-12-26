@@ -181,7 +181,7 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 ## MCP CLI 与统一配置
 
-MCP 运行配置统一保存在 `masters.json` 的 `runtime` 节点中，配置文件是唯一权威来源；传输模式、HTTP 监听参数、OAuth/UST Master 绑定和 UST 可执行文件路径均不再从 MCP 环境变量读取。
+MCP 运行配置统一保存在 `masters.json` 的 `runtime` 节点中，配置文件是唯一权威来源；传输模式、HTTP 监听参数、OAuth/UST Master 绑定、UST 可执行文件路径和 UST 配置文件路径均不再从 MCP 环境变量读取；若 UST 与 MCP 同目录，MCP 会自动发现 UST，否则可通过 `runtime.ust.binaryPath` 和 `runtime.ust.configPath` 显式指定。
 
 ```bash
 sui-mcp --help
