@@ -143,7 +143,7 @@ export async function loadMasterRegistryConfig(configPath = getDefaultConfigPath
   return Object.freeze({
     schemaVersion: 1,
     masters: Object.freeze(result.data.masters.map((master) =>
-      Object.freeze({ ...master, baseUrl: new URL(master.baseUrl).toString().replace(/\\/+$/, "") })
+      Object.freeze({ ...master, baseUrl: new URL(master.baseUrl).toString().replace(/\/+$/, "") })
     )),
     runtime: Object.freeze({
       ...result.data.runtime,
