@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import express from "express";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import {
   createMcpExpressApp,
   getOAuthProtectedResourceMetadataUrl,
@@ -162,6 +164,15 @@ async function main(): Promise<void> {
   });
   const registry = new MasterRegistry(config);
   const runtime = config.runtime;
+  // Installers place sibling applications at <parent>/sui-mcp and <parent>/ust.
+  const siblingUstDir = path.resolve(process.cwd(), "..", "ust");
+  const siblingUstBinary = path.join(siblingUstDir, process.platform === "win32" ? "ust.exe" : "ust");
+  const ustRuntime = Object.freeze({
+    ...runtime.ust,
+    ...(!runtime.ust.binaryPath && existsSync(siblingUstBinary) ? { binaryPath: siblingUstBinary } : {}),
+    ...(!runtime.ust.configPath && existsSync(path.join(siblingUstDir, "ust.yaml"))
+      ? { configPath: path.join(siblingUstDir, "ust.yaml") } : {})
+  });
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
   const transport = runtime.transport;
@@ -232,7 +243,7 @@ async function main(): Promise<void> {
     return data.permissionCode === permissionCode && data.allowed === true;
   };
 
-  const ustCli = new UstCliClient(runtime.ust.binaryPath, undefined, authorizeUst, runtime.ust.configPath);
+  const ustCli = new UstCliClient(ustRuntime.binaryPath, undefined, authorizeUst, ustRuntime.configPath);
   const ustCatalog = new UstToolCatalog(ustCli, oauthMasterId);
   try {
     await ustCatalog.discover();
