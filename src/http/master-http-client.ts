@@ -39,7 +39,7 @@ export class MasterHttpClient {
   readonly #registry: MasterRegistry;
   readonly #auth: AuthManager;
   readonly #fetch: typeof fetch;
-  readonly #oauthConfig?: McpOAuthConfig;
+  readonly #oauthConfig: McpOAuthConfig | undefined;
   readonly #delegatedTokens = new Map<string, DelegatedToken>();
 
   constructor(registry: MasterRegistry, auth: AuthManager, fetcher: typeof fetch = fetch, oauthConfig?: McpOAuthConfig) {
