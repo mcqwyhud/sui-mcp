@@ -134,80 +134,67 @@ function Write-Launcher {
         }
     }
 }
+function Get-LatestRelease {
+    $Headers = @{ "User-Agent" = "sui-mcp-installer"; "Accept" = "application/vnd.github+json" }
+    try {
+        return Invoke-RestMethod -UseBasicParsing -Headers $Headers -Uri "https://api.github.com/repos/mcqwyhud/sui-mcp/releases/latest"
+    } catch {
+        Stop-WithError "无法读取 GitHub 最新 Release。请确认网络可访问 GitHub，且仓库已有正式 Release。"
+    }
+}
+
 function Install-App {
-    if (-not (Test-Path (Join-Path $ScriptRoot "package.json"))) {
-        Stop-WithError "请在 sui-mcp 仓库目录中运行 scripts\deploy.ps1。"
-    }
-    if (-not (Test-Path (Join-Path $ScriptRoot "src\index.ts"))) {
-        Stop-WithError "未找到 TypeScript 源码。"
-    }
-
     Ensure-Node
-    $NodeDir = Split-Path -Parent $script:NodeExe
-    $env:PATH = "$NodeDir;$env:PATH"
-    $Npm = Join-Path $NodeDir "npm.cmd"
-    if (-not (Test-Path $Npm)) {
-        Stop-WithError "未找到 npm.cmd。"
-    }
+    $Arch = Get-Architecture
+    $Release = Get-LatestRelease
+    if (-not $Release.tag_name) { Stop-WithError "GitHub 未返回有效 Release 版本。" }
+    $AssetName = "sui-mcp-$($Release.tag_name)-windows-$Arch.zip"
+    $Asset = $Release.assets | Where-Object { $_.name -eq $AssetName } | Select-Object -First 1
+    $ChecksumAsset = $Release.assets | Where-Object { $_.name -eq "SHA256SUMS" } | Select-Object -First 1
+    if (-not $Asset -or -not $ChecksumAsset) { Stop-WithError "Release $($Release.tag_name) 缺少 Windows $Arch 安装包或 SHA256SUMS。" }
 
-    Write-Log "安装依赖并编译 TypeScript。"
-    Push-Location $ScriptRoot
+    $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("sui-mcp-release-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
+    $ArchivePath = Join-Path $TempDir $AssetName
+    $ChecksumsPath = Join-Path $TempDir "SHA256SUMS"
     try {
-        & $Npm install --no-audit --no-fund
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "npm install 失败，退出码：$LASTEXITCODE" }
-        & $Npm run build
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "TypeScript 编译失败，退出码：$LASTEXITCODE" }
-    } finally {
-        Pop-Location
-    }
+        Write-Log "下载 GitHub Release $($Release.tag_name)（windows-$Arch）。"
+        Invoke-WebRequest -UseBasicParsing -Uri $Asset.browser_download_url -OutFile $ArchivePath
+        Invoke-WebRequest -UseBasicParsing -Uri $ChecksumAsset.browser_download_url -OutFile $ChecksumsPath
+        $ChecksumLine = Get-Content $ChecksumsPath | Where-Object { $_ -match ("\s" + [regex]::Escape($AssetName) + "$") } | Select-Object -First 1
+        if (-not $ChecksumLine) { Stop-WithError "SHA256SUMS 中没有安装包校验记录。" }
+        $ExpectedHash = ($ChecksumLine.Trim() -split "\s+")[0].ToLowerInvariant()
+        $ActualHash = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($ActualHash -ne $ExpectedHash) { Stop-WithError "SUI MCP 安装包 SHA-256 校验失败。" }
 
-    New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
-    $StageDir = Join-Path $InstallRoot ("app.tmp." + [guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
-    try {
-        Copy-Item (Join-Path $ScriptRoot "package.json") $StageDir
-        $LockFile = Join-Path $ScriptRoot "package-lock.json"
-        if (Test-Path $LockFile) {
-            Copy-Item $LockFile $StageDir
-        }
-        Copy-Item (Join-Path $ScriptRoot "dist") $StageDir -Recurse
-        Push-Location $StageDir
-        try {
-            if (Test-Path (Join-Path $StageDir "package-lock.json")) {
-                & $Npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-            } else {
-                & $Npm install --omit=dev --ignore-scripts --no-audit --no-fund
-            }
-            if ($LASTEXITCODE -ne 0) { Stop-WithError "生产依赖安装失败，退出码：$LASTEXITCODE" }
-        } finally {
-            Pop-Location
+        $ExtractDir = Join-Path $TempDir "extract"
+        Expand-Archive -Path $ArchivePath -DestinationPath $ExtractDir -Force
+        $NewApp = Join-Path $ExtractDir "app"
+        $ExampleConfig = Join-Path $ExtractDir "config\masters.example.json"
+        if (-not (Test-Path (Join-Path $NewApp "dist\index.js")) -or -not (Test-Path (Join-Path $NewApp "node_modules"))) {
+            Stop-WithError "Release 安装包结构不完整。"
         }
 
-        # 保留旧版本备份，直到程序切换、启动器写入和配置初始化全部成功。
+        New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
         $BackupDir = Join-Path $InstallRoot ("app.backup." + [guid]::NewGuid().ToString("N"))
         $HadPrevious = Test-Path $AppDir
-        if ($HadPrevious) {
-            Move-Item $AppDir $BackupDir
-        }
+        if ($HadPrevious) { Move-Item $AppDir $BackupDir }
         try {
-            Move-Item $StageDir $AppDir
+            Move-Item $NewApp $AppDir
             Write-Launcher
-            New-Item -ItemType Directory -Path (Split-Path -Parent $ConfigFile) -Force | Out-Null
+            New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
             if (-not (Test-Path $ConfigFile)) {
-                Copy-Item (Join-Path $ScriptRoot "config\masters.example.json") $ConfigFile
+                if (-not (Test-Path $ExampleConfig)) { Stop-WithError "Release 中缺少 masters.example.json。" }
+                Copy-Item $ExampleConfig $ConfigFile
                 Write-Log "已创建初始配置：$ConfigFile"
             } else {
                 Write-Log "保留现有配置：$ConfigFile"
             }
         } catch {
             $InstallError = $_
-            if (Test-Path $AppDir) {
-                Remove-Item $AppDir -Recurse -Force
-            }
+            if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
             if ($HadPrevious -and (Test-Path $BackupDir)) {
-                try {
-                    Move-Item $BackupDir $AppDir
-                } catch {
+                try { Move-Item $BackupDir $AppDir } catch {
                     Stop-WithError "安装失败，且旧版本恢复失败；旧版本备份位于：$BackupDir"
                 }
             } elseif (Test-Path $CommandPath) {
@@ -220,23 +207,17 @@ function Install-App {
                 Remove-Item $BackupDir -Recurse -Force -ErrorAction Stop
                 Write-Log "旧版本备份已清理。"
             } catch {
-                # A running MCP process may keep native modules in the previous app
-                # directory locked on Windows. Cleanup must not turn a successful
-                # deployment into a reported failure or trigger a rollback.
                 Write-Log "警告：新版已部署成功，但旧版本备份暂时无法清理；可能仍有进程占用文件。备份保留在：$BackupDir"
             }
         }
+        Write-Log "安装完成：$CommandPath（$($Release.tag_name)）"
+        Write-Log "配置和凭证保存在：$ConfigFile"
+        Write-Log "然后在本机终端执行：`"$CommandPath`" credentials set <master-id>"
+        Write-Log "AI 客户端 STDIO 配置："
+        Print-ClientConfig
     } finally {
-        if (Test-Path $StageDir) {
-            Remove-Item $StageDir -Recurse -Force
-        }
+        if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
-
-    Write-Log "安装完成：$CommandPath"
-    Write-Log "下一步：编辑 $ConfigFile，启用并配置需要连接的 Master。"
-    Write-Log "然后在本机终端执行：`"$CommandPath`" credentials set <master-id>"
-    Write-Log "将以下通用 STDIO 配置片段加入 AI 客户端的 MCP 设置（客户端配置文件位置因产品而异）："
-    Print-ClientConfig
 }
 
 function Uninstall-App {
@@ -268,14 +249,7 @@ switch ($Action) {
     "install" {
         Install-App
     }
-    "update" {
-        $Git = Get-Command git -ErrorAction SilentlyContinue
-        if (-not $Git) { Stop-WithError "更新操作需要 git。" }
-        & git -C $ScriptRoot pull --ff-only
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "Git 快进更新失败。" }
-        Install-App
-    }
-    "uninstall" {
+    "update" { Install-App }\n    "uninstall" {
         Uninstall-App
     }
     "print-config" {
