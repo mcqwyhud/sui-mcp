@@ -52,13 +52,14 @@ bash scripts/deploy.sh install
 .\scripts\deploy.ps1 -Action install
 ```
 
-默认安装目录：
+默认安装目录就是执行安装命令时的当前目录（可用 `SUI_MCP_HOME` 显式覆盖）：
 
-- 程序：`%LOCALAPPDATA%\sui-mcp\app`
-- 启动命令：`%USERPROFILE%\.local\bin\sui-mcp.cmd`
-- Master 配置：`%APPDATA%\sui-mcp\masters.json`
-- 安装脚本使用标准用户目录安装并保存配置；需要指定配置文件时，在 MCP 启动参数中使用 `--config <path>`。
+- 程序：`./app`
+- Node.js 运行时：`./runtime`
+- 启动命令：`./bin/sui-mcp.cmd`
+- Master 配置：`./config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
 
+安装脚本不会修改系统 PATH；使用脚本输出的完整启动命令，或自行将 `./bin` 加入 PATH。配置和凭证保存在安装目录中。
 安装完成后，脚本会显示下一步操作和通用 MCP 配置片段。若更新代码，先更新本地 Git 工作区，再运行对应的 `update` 命令。
 
 ## 4. 配置 Master
@@ -105,7 +106,7 @@ Linux：
 Windows PowerShell：
 
 ```powershell
-& "$HOME\.local\bin\sui-mcp.cmd" credentials set primary
+& ".\bin\sui-mcp.cmd" credentials set primary
 ```
 
 将 `primary` 替换为配置中的 Master ID。用户名正常输入，密码使用隐藏输入，不会回显。程序会先向 Master 验证登录，验证成功后才保存到系统密钥库：
