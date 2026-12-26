@@ -40,7 +40,7 @@ bash scripts/deploy.sh install
 - 程序：`~/.local/opt/sui-mcp/app`
 - 启动命令：`~/.local/bin/sui-mcp`
 - Master 配置：`~/.config/sui-mcp/masters.json`（遵循 `XDG_CONFIG_HOME`）
-- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR` 和 `SUI_MCP_CONFIG` 调整安装/配置路径。
+- 安装脚本使用标准用户目录安装并保存配置；需要指定配置文件时，在 MCP 启动参数中使用 `--config <path>`。
 
 ### Windows 10/11
 
@@ -55,7 +55,7 @@ bash scripts/deploy.sh install
 - 程序：`%LOCALAPPDATA%\sui-mcp\app`
 - 启动命令：`%USERPROFILE%\.local\bin\sui-mcp.cmd`
 - Master 配置：`%APPDATA%\sui-mcp\masters.json`
-- 可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG` 调整路径。
+- 安装脚本使用标准用户目录安装并保存配置；需要指定配置文件时，在 MCP 启动参数中使用 `--config <path>`。
 
 安装完成后，脚本会显示下一步操作和通用 MCP 配置片段。若更新代码，先更新本地 Git 工作区，再运行对应的 `update` 命令。
 
