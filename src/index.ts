@@ -154,8 +154,7 @@ async function main(): Promise<void> {
   const cli = resolveCliArguments(process.argv.slice(2));
   if (await runManagementCommand(cli.args, cli.configPath)) return;
   if (cli.args[0] === "credentials") {
-    process.env.SUI_MCP_CONFIG = cli.configPath;
-    if (await runCredentialCommand(cli.args)) return;
+    if (await runCredentialCommand(cli.args, cli.configPath)) return;
   }
   const config = await loadMasterRegistryConfig(cli.configPath).catch(async (error) => {
     if (!isMissingFile(error)) throw error;
