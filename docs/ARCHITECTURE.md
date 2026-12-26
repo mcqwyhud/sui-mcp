@@ -27,7 +27,7 @@ Master 始终是权威服务。MCP Tool 是否注册、是否展示，不代表�
 
 保存已配置的 Master 实例。每个实例具有稳定的本地标识、名称、固定的基础 URL、启用状态、OpenAPI 文档路径和凭证引用。`baseUrl` 是完整基础地址，格式为 `https://域名或IP:端口/可选部署前缀`；协议、主机、端口和反向代理子路径统一放在该 URL 中，不另设容易产生歧义的 host/port 字段。例如 `https://master.example.com:8443`、`https://192.0.2.10:9443` 或 `https://master.example.com:8443/sui`。认证接口、OpenAPI 路径和业务 API 都相对于该基础地址构建。远程 Master 必须使用 HTTPS；仅 localhost/回环地址允许 HTTP。配置文件带 schemaVersion，启动时严格校验 ID 唯一性、URL 协议和字段范围。注册表由本地配置控制，不能由 MCP 调用方临时指定目标。
 
-当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录，也可通过 SUI_MCP_CONFIG 指定路径。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
+当前实现使用 JSON 文件加载配置；Windows 默认位于用户 Roaming 配置目录，Linux 默认遵循 XDG 配置目录。MCP 运行配置集中在 masters.json 的 runtime 节点，CLI 使用 --config 指定路径；SUI_MCP_CONFIG 仅保留为旧部署方式的路径兼容入口。非 Windows 系统会拒绝组/其他用户可读写的配置文件。
 
 ### CredentialProvider / AuthManager（凭证提供器与认证管理器）
 
@@ -209,7 +209,7 @@ UST MCP 工具覆盖其稳定 Tool Contract：
 
 采购、续费和释放的 JSON 输入由 UST 契约负责校验；MCP 不按 VPS、域名、住宅 IP 或供应商创建专用代码。供应商操作清单由 `providers list` 返回，任意只读 workflow 由 Manifest 中的 `provider.call` 动态注册为 `ust_provider_call`。写操作不能借 `provider.call` 绕过 UST 的幂等、资源身份和结果未知保护。
 
-UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 仅继承 `UST_CONFIG_DIR`、`UST_DB_PATH` 等运行环境变量，不读取或保存供应商密钥。可用 `UST_BIN` 指定 CLI 路径；默认从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
+UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 子进程调用 UST 时会继承 UST 自身的 `UST_CONFIG_DIR`、`UST_DB_PATH` 等配置环境，不读取或保存供应商密钥。UST 可执行文件路径由 MCP 配置文件 `runtime.ust.binaryPath` 指定；未设置时从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
 
 UST 工具调用仍受 Master 管理员权限控制：MCP 每次调用前以 AI 专用管理员 JWT 请求 Master 校验 `ust:<tool-id>`；`resource.renew.batch` 映射到 `ust:resource.renew`。`ust:provider.execute` 是外部工具权限，不对应 Master HTTP Controller，因此由 Master 权限初始化器显式注册，而不是通过虚构 HTTP 接口声明权限。该权限必须由管理员显式分配给 AI 专用账号。
 
