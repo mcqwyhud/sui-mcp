@@ -152,7 +152,6 @@ function Install-Ust {
         Write-Log "下载并更新 UST，安装目录：$UstInstallDir"
         Invoke-WebRequest -UseBasicParsing -Uri $InstallerUrl -OutFile $InstallerPath
         & $InstallerPath -InstallDir $UstInstallDir
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "UST 安装脚本执行失败。" }
         if (-not (Test-Path (Join-Path $UstInstallDir "ust.exe") -PathType Leaf)) {
             Stop-WithError "UST 更新后未找到 ust.exe。"
         }
