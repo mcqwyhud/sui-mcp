@@ -62,13 +62,9 @@ bash scripts/deploy.sh install
 安装脚本不会修改系统 PATH；使用脚本输出的完整启动命令，或自行将 `./bin` 加入 PATH。配置和凭证保存在安装目录中。
 安装完成后，脚本会显示下一步操作和通用 MCP 配置片段。若更新代码，先更新本地 Git 工作区，再运行对应的 `update` 命令。
 
-如果 UST 与 Sui MCP 安装在同一个目录（分别在该目录执行两个项目的安装命令），MCP 启动器会先切换到安装根目录。此时在 `masters.json` 的 `runtime.ust.binaryPath` 中填写：
+如果 UST 与 Sui MCP 安装在同一个目录（分别在该目录执行两个项目的安装命令），MCP 启动器会先切换到安装根目录，并自动检查当前目录中的 `ust`（Linux/macOS）或 `ust.exe`（Windows），无需额外设置路径。
 
-- Linux：`./ust`
-- Windows：`./ust.exe`
-
-这样 MCP 就会调用同一安装目录中的 UST。若 UST 安装在其他位置，则填写 UST 可执行文件的绝对路径。
-
+如果 UST 安装在其他位置，再在 `masters.json` 的 `runtime.ust.binaryPath` 中填写 UST 可执行文件的绝对路径。
 ## 4. 配置 Master
 
 编辑安装时创建的 `masters.json`。至少需要设置：
