@@ -53,33 +53,74 @@ S-UI 远程管理代码已在 `sui-core`、`sui-agent` 和 `sui-master` 对应�
 - HTTP 模式通过 Master OIDC Introspection 验证用户令牌、通过 RFC 8693 Token Exchange 执行短期委托，并强制 Host allowlist / HTTPS 反向代理部署约束。
 - Linux 部署目标覆盖 x86_64 和 ARM64；Windows 首期目标为 x64，ARM64 需在对应设备上验证。部署脚本支持安装、更新、卸载及输出 AI 客户端 STDIO 配置。STDIO 服务应安装在运行 AI 客户端的主机上，而不是误认为安装在远程 VPS 后即可被本地客户端直接调用。
 
-## 一键部署
+## 一键安装与更新（GitHub Release）
+
+正式版本由 GitHub Actions 自动构建并发布。用户无需安装 Git、下载源码、安装 TypeScript 或在本机编译；安装脚本会根据操作系统和 CPU 架构下载对应的预编译运行包，校验 SHA-256 后安装。
+
+支持的正式发布目标：
+
+- Windows x64
+- Linux x86_64
+- Linux ARM64
+
+Node.js 24 或更高版本的 LTS 版本会优先使用系统现有安装；若没有符合要求的版本，脚本会从 Node.js 官方发行源下载并校验 SHA-256。运行包中的生产依赖（包括平台对应的原生模块）已由发布工作流预先安装。
 
 ### Linux
 
-在运行 AI 客户端的 Linux 主机上取得本仓库源码后执行：
+在运行 AI 客户端的 Linux 主机上执行：
 
 ```bash
-bash scripts/deploy.sh install
-bash scripts/deploy.sh print-config
+curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- install
 ```
 
-更新前先更新本地 Git 工作区，再执行 `bash scripts/deploy.sh update`。卸载使用 `bash scripts/deploy.sh uninstall`，默认保留配置和凭证；只有显式添加 `--purge-config` 才会删除配置。
+更新到最新正式版本：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- update
+```
+
+输出 AI 客户端配置：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- print-config
+```
 
 ### Windows 10/11
 
-在运行 AI 客户端的 Windows 主机上取得本仓库源码后，使用 PowerShell 执行：
+在 PowerShell 中执行：
 
 ```powershell
-.\scripts\deploy.ps1 -Action install
-.\scripts\deploy.ps1 -Action print-config
+irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1 | iex
 ```
 
-更新前先更新本地 Git 工作区，再执行 `.\scripts\deploy.ps1 -Action update`。卸载使用 `.\scripts\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
+更新到最新正式版本：
 
-Linux 和 Windows 脚本均默认以执行安装命令时的当前目录下的 `sui-mcp/` 作为安装根目录：程序位于 `./sui-mcp/app`，运行时位于 `./sui-mcp/runtime`，启动器位于 `./sui-mcp/bin`，Master 配置位于 `./sui-mcp/config/masters.json`。可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1))) -Action update
+```
 
-STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上将配置文件中的 `runtime.transport` 设置为 `http`，部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
+输出 AI 客户端配置：
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1))) -Action print-config
+```
+
+卸载仍可通过下载脚本后调用 `uninstall`（Linux）或 `-Action uninstall`（Windows）；默认保留配置和凭证。只有显式指定 `--purge-config`（Linux）或 `-PurgeConfig`（Windows）才会删除配置。
+
+### 安装目录
+
+两种系统均默认以执行安装命令时的当前目录下的 `sui-mcp/` 作为安装根目录：
+
+- 程序：`sui-mcp/app`
+- Node.js 运行时（仅脚本安装时）：`sui-mcp/runtime`
+- 启动器：`sui-mcp/bin`
+- Master 配置和本机凭证引用：`sui-mcp/config/masters.json`
+
+可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。更新时保留现有配置和凭证；新版本切换或启动器/配置初始化失败时恢复旧版本。Windows 上若旧进程占用旧版原生模块，清理失败只会保留备份并警告，不会把已成功的升级报告为失败。
+
+`install` 和 `update` 均安装 GitHub 最新正式 Release，不会从 main 分支拉取源码，也不会在用户设备上编译。开发版提交不会自动覆盖用户安装的稳定版。
+
+STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上部署 Streamable HTTP 服务，并按 [Remote HTTP OAuth](docs/REMOTE_HTTP_OAUTH.md) 配置 HTTPS 反向代理和 Host allowlist。
 
 ## Master 连接配置
 
@@ -148,36 +189,11 @@ Sui MCP 第一阶段使用标准 **MCP STDIO** 传输。只要 AI 客户端支�
 
 
 
-## 从 GitHub 直接安装到 AI 客户端
+## GitHub Release 与直接运行
 
-无需发布 npm 包，也无需先手动克隆仓库。由于 Sui MCP 仓库现已公开，支持 MCP STDIO 的客户端可以通过本机 Node.js 的 `npx` 从 GitHub 获取并启动 Sui MCP；本机只需安装 Node.js 24 或更高版本及 Git，无需配置该仓库的 GitHub 私有仓库访问权限：
+正式部署统一使用上面的 Release 安装脚本。仓库源码通过 GitHub Actions 自动构建为 Windows x64、Linux x86_64 和 Linux ARM64 运行包，并随 GitHub Release 发布；每个版本附带 `SHA256SUMS`。用户安装时只下载对应平台的构建产物，不需要 Git，也不需要本机编译。
 
-```json
-{
-  "mcpServers": {
-    "sui-mcp": {
-      "command": "npx",
-      "args": ["--yes", "--allow-git=all", "github:mcqwyhud/sui-mcp#main"]
-    }
-  }
-}
-```
-
-GitHub 安装会由本机 Git 获取公开源码，并通过 `prepare` 生命周期自动编译；npm 只负责安装 GitHub 源码及其依赖，**Sui MCP 本身没有发布到公共 npm**。仓库的 GitHub 可见性为 Public，因此无需 GitHub 登录或私有仓库访问权限。`package.json` 中的 `private: true` 是 npm 包发布保护设置，与 GitHub 仓库的 Public 可见性无关；它用于防止误发布到 npm。运行环境需要 Node.js 24 或更高版本及 Git。
-
-Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客户端的配置入口和字段外层结构仍以其自身文档为准。对于支持 VS Code MCP 安装链接的用户，可直接打开：
-
-[在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22--allow-git%3Dall%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
-
-通过部署脚本安装时，Master 配置默认位于安装目录的 `config/masters.json`。直接使用 GitHub/npx 启动时，仍使用系统标准用户配置目录（Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`）。内容可复制仓库中的 [masters.example.json](config/masters.example.json)，并替换为真实 Master 地址。然后在本机终端安全录入 Master 凭证：
-
-```bash
-npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
-```
-
-凭证只会在本机交互式终端输入，并保存到操作系统密钥库；不要通过 AI 对话传递密码。UST CLI 仍是独立可选依赖，未安装 UST 不影响 SUI Master 工具。
-
-客户端如果不支持 VS Code 安装链接，仍可使用上面的通用 STDIO 配置。该方式仅提供本地 STDIO 连接；远程 HTTP MCP 需单独部署服务，也不代表所有客户端都能自动修改自己的配置文件。
+开发者发布新版本时，先更新 `package.json` 的 `version`，确保版本号与准备创建的 Tag 一致，再推送对应的版本 Tag（例如 `v0.2.0`）。Release 工作流会执行类型检查、单元测试、构建、按平台安装生产依赖、打包并创建 GitHub Release。Tag 与 `package.json` 版本不一致时，发布构建会失败。
 
 ## MCP CLI 与统一配置
 
