@@ -12,7 +12,7 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer, OAuthError, OAuthErrorCode } from "@modelcontextprotocol/server";
 import type { AuthInfo, McpRequestContext, OAuthMetadata } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { loadMasterRegistryConfig } from "./config/master-config.js";
+import { createDefaultConfig, loadMasterRegistryConfig } from "./config/master-config.js";
 import { resolveCliArguments, runManagementCommand } from "./config/cli.js";
 import { MasterRegistry } from "./registry/master-registry.js";
 import { AuthManager } from "./auth/auth-manager.js";
@@ -33,7 +33,7 @@ async function loadRegistry(): Promise<MasterRegistry> {
   } catch (error) {
     if (!isMissingFile(error)) throw error;
     console.error("[sui-mcp] 尚未找到 Master 配置文件。请先配置 masters.json。");
-    return new MasterRegistry({ schemaVersion: 1, masters: [] });
+    return new MasterRegistry(createDefaultConfig());
   }
 }
 
@@ -158,7 +158,7 @@ async function main(): Promise<void> {
   }
   const config = await loadMasterRegistryConfig(cli.configPath).catch(async (error) => {
     if (!isMissingFile(error)) throw error;
-    return { schemaVersion: 1 as const, masters: [], runtime: (await import("./config/master-config.js")).createDefaultConfig().runtime };
+    return { schemaVersion: 1 as const, masters: [], runtime: createDefaultConfig().runtime };
   });
   const registry = new MasterRegistry(config);
   const runtime = config.runtime;
