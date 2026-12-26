@@ -16,7 +16,6 @@ $BinDir = if ($env:SUI_MCP_BIN_DIR) { [System.IO.Path]::GetFullPath($env:SUI_MCP
 $ConfigDir = if ($env:SUI_MCP_CONFIG_DIR) { [System.IO.Path]::GetFullPath($env:SUI_MCP_CONFIG_DIR) } else { Join-Path $InstallRoot "config" }
 $ConfigFile = Join-Path $ConfigDir "masters.json"
 $CommandPath = Join-Path $BinDir "sui-mcp.cmd"
-$ScriptRoot = Split-Path -Parent $PSScriptRoot
 
 function Write-Log([string]$Message) {
     Write-Host "[$AppName] $Message"
