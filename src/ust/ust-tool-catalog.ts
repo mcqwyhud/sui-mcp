@@ -501,7 +501,9 @@ export class UstToolCatalog {
           if (tool.effect !== "read") {
             const operation = tool.effect === "destructive"
               ? tool.id + "（不可逆/破坏性操作）"
-              : tool.id + "（写操作）";
+              : tool.effect === "admin"
+                ? tool.id + "（UST 管理操作）"
+                : tool.id + "（写操作）";
             const confirmation = requireWriteConfirmation(ctx, operation, input);
             if (confirmation !== true) return confirmation;
           }
