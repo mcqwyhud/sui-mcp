@@ -216,7 +216,15 @@ function Install-App {
             throw $InstallError
         }
         if (Test-Path $BackupDir) {
-            Remove-Item $BackupDir -Recurse -Force
+            try {
+                Remove-Item $BackupDir -Recurse -Force -ErrorAction Stop
+                Write-Log "旧版本备份已清理。"
+            } catch {
+                # A running MCP process may keep native modules in the previous app
+                # directory locked on Windows. Cleanup must not turn a successful
+                # deployment into a reported failure or trigger a rollback.
+                Write-Log "警告：新版已部署成功，但旧版本备份暂时无法清理；可能仍有进程占用文件。备份保留在：$BackupDir"
+            }
         }
     } finally {
         if (Test-Path $StageDir) {
