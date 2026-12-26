@@ -98,37 +98,23 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Check whether this version is already published
-        id: existing
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "Release $TAG already exists; leaving it unchanged."
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Download platform packages
-        if: steps.existing.outputs.published != 'true'
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           pattern: sui-mcp-*
           merge-multiple: true
       - name: Generate SHA-256 checksums
-        if: steps.existing.outputs.published != 'true'
         run: |
           cd release-assets
           sha256sum sui-mcp-* > SHA256SUMS
-      - name: Create GitHub Release
-        if: steps.existing.outputs.published != 'true'
+      - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          overwrite_files: true
           files: |
             release-assets/sui-mcp-*
             release-assets/SHA256SUMS
