@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseUstManifest, ustJsonSchemaToZod, ustPermissionCodeForTool, resolveUstCommand } from "../dist/ust/ust-tool-catalog.js";
+import { parseUstManifest, ustJsonSchemaToZod, ustPermissionCodeForTool, resolveUstCommand, sanitizeUstDiagnostic } from "../dist/ust/ust-tool-catalog.js";
 
 const baseTool = {
   id: "resource.release",
@@ -142,4 +142,17 @@ test("automatically discovers UST beside the MCP working directory", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("sanitizes local UST diagnostics while preserving actionable error details", () => {
+  const safe = sanitizeUstDiagnostic(
+    "\\u001b[31mprovider returned HTTP status 401\\u001b[0m\\nBearer abc.def.secret token=topsecret api_key:anothersecret"
+  );
+  assert.match(safe, /provider returned HTTP status 401/);
+  assert.match(safe, /Bearer \\[已隐藏\\]/);
+  assert.doesNotMatch(safe, /abc\\.def\\.secret|topsecret|anothersecret/);
+});
+
+test("limits UST diagnostic output", () => {
+  assert.equal(sanitizeUstDiagnostic("x".repeat(20000)).length, 16 * 1024);
 });
