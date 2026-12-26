@@ -2,23 +2,15 @@
 
 ## 运行模式
 
-- `SUI_MCP_TRANSPORT=stdio`：默认模式，保持现有 STDIO 和本地管理员凭据配置。
-- `SUI_MCP_TRANSPORT=http`：启动 Streamable HTTP OAuth Resource Server。
-- `SUI_MCP_TRANSPORT=both`：同一进程同时启动两种传输。
+运行模式由 `masters.json` 的 `runtime.transport` 控制：`stdio`（默认）、`http` 或 `both`。配置文件是唯一权威来源，MCP 不再读取 `SUI_MCP_TRANSPORT` 等运行环境变量。
 
 HTTP 模式使用官方 MCP SDK v2 的 `@modelcontextprotocol/express`、`@modelcontextprotocol/node` 和 `@modelcontextprotocol/server`。SUI MCP 不签发令牌，只验证 Master 签发的访问令牌。
 
-## 必需环境变量
+## 配置文件字段
 
-| 变量 | 说明 |
-|---|---|
-| `SUI_MCP_OAUTH_MASTER_ID` | （可选）此 HTTP 端点绑定的 Master registry ID；仅启用一个 Master 时自动选择 |
-| `SUI_MCP_UST_MASTER_ID` | （可选）UST 权限校验使用的 Master ID；仅启用一个 Master 时自动选择 |
-| `SUI_MCP_HTTP_HOST` | 监听地址，默认 `127.0.0.1` |
-| `SUI_MCP_HTTP_PORT` | 监听端口，默认 `3000` |
-| `SUI_MCP_HTTP_ALLOWED_HOSTS` | 非回环监听必须配置的逗号分隔 Host allowlist |
+在 `masters.json` 的 `runtime` 节点配置：`transport`、`oauthMasterId`、`ustMasterId`、`http.host`、`http.port`、`http.allowedHosts`。仅启用一个 Master 时，OAuth/UST Master ID 可省略并自动选择；多 Master 时按需明确指定。
 
-HTTP 模式启动时，MCP 使用 `config/masters.json` 对应 Master 的专用管理员凭证登录总控，并通过 `GET /api/ai-platform/mcp-credentials` 自动读取 OIDC Issuer、MCP Client ID、Client Secret 和 MCP Resource URL。该管理员必须拥有 `read:mcp-credentials` 权限。仅启用一个 Master 时自动绑定；启用多个 Master 时必须设置 `SUI_MCP_OAUTH_MASTER_ID`。无需再设置 `SUI_MCP_OAUTH_ISSUER`、`SUI_MCP_OAUTH_CLIENT_ID`、`SUI_MCP_OAUTH_CLIENT_SECRET` 或 `SUI_MCP_RESOURCE_URL`。
+HTTP 模式启动时，MCP 使用 `config/masters.json` 对应 Master 的专用管理员凭证登录总控，并通过 `GET /api/ai-platform/mcp-credentials` 自动读取 OIDC Issuer、MCP Client ID、Client Secret 和 MCP Resource URL。该管理员必须拥有 `read:mcp-credentials` 权限。仅启用一个 Master 时自动绑定；启用多个 Master 时必须设置 `runtime.oauthMasterId`。无需再设置 `SUI_MCP_OAUTH_ISSUER`、`SUI_MCP_OAUTH_CLIENT_ID`、`SUI_MCP_OAUTH_CLIENT_SECRET` 或 `SUI_MCP_RESOURCE_URL`。
 
 ## 请求身份与授权流程
 
