@@ -2,15 +2,41 @@ name: MCP Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Resolve release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        shell: bash
+        run: |
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            test "$PACKAGE_VERSION" = "$TAG_VERSION" || {
+              echo "Tag $TAG_VERSION does not match package.json version $PACKAGE_VERSION"
+              exit 1
+            }
+          fi
+          echo "version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.platform }}
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -32,15 +58,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Validate release version
-        shell: bash
-        run: |
-          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          test "$PACKAGE_VERSION" = "$TAG_VERSION" || {
-            echo "Tag $TAG_VERSION does not match package.json version $PACKAGE_VERSION"
-            exit 1
-          }
       - name: Generate lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install build dependencies
@@ -55,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME}"
+          VERSION="v${{ needs.prepare.outputs.version }}"
           TEMP_ROOT="$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")"
           STAGE="$TEMP_ROOT/sui-mcp-release"
           mkdir -p "$STAGE/app" "$STAGE/config"
@@ -72,28 +89,45 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sui-mcp-${{ matrix.platform }}
-          path: ${{ runner.temp }}/sui-mcp-${{ github.ref_name }}-${{ matrix.platform }}.${{ matrix.archive }}
+          path: ${{ runner.temp }}/sui-mcp-v${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.${{ matrix.archive }}
           if-no-files-found: error
           retention-days: 1
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
+      - name: Check whether this version is already published
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already exists; leaving it unchanged."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Download platform packages
+        if: steps.existing.outputs.published != 'true'
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           pattern: sui-mcp-*
           merge-multiple: true
       - name: Generate SHA-256 checksums
+        if: steps.existing.outputs.published != 'true'
         run: |
           cd release-assets
           sha256sum sui-mcp-* > SHA256SUMS
       - name: Create GitHub Release
+        if: steps.existing.outputs.published != 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
             release-assets/sui-mcp-*
