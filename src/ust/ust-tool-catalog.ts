@@ -269,6 +269,10 @@ export class UstCliClient {
     return this.#json(["capabilities", "list"]);
   }
 
+  async listProvidersAfterAuthorization(): Promise<unknown> {
+    return this.#json(["providers", "list"]);
+  }
+
   async configureProviderAfterAuthorization(
     providerId: string,
     profile: string,
@@ -494,30 +498,97 @@ export class UstToolCatalog {
 
     server.registerTool("ust_configure_provider", {
       title: "配置 UST 供应商凭据",
-      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先调用 ust_list_providers 查看 auth_profiles 中的 auth_type 和 fields；credentials 对象必须使用该认证类型对应的字段名。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers；还可选提供 api_base_url 覆盖 API 地址，但主机名必须在供应商 provider.yaml 的 allowed_hosts 白名单中。只会返回保存字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行；保存前需要用户确认。",
+      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先读取供应商认证类型和字段，再通过 MCP 客户端的安全输入表单直接收集凭据；敏感值不会作为工具参数发送给模型。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers；还可选提供 api_base_url 覆盖 API 地址，但主机名必须在供应商 provider.yaml 的 allowed_hosts 白名单中。提交表单后保存到本地，只返回字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行。",
       inputSchema: z.object({
         provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
-        profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main"),
-        credentials: z.record(z.string(), z.unknown())
+        profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main")
       })
     }, async (input, ctx) => {
       try {
         const token = ctx.http?.authInfo?.token;
         await this.#cli.authorize("ust:admin", token);
-        const confirmation = requireWriteConfirmation(
-          ctx,
-          "配置供应商凭据（本地写入 credentials.yaml）",
-          { provider_id: input.provider_id, profile: input.profile, credentials: input.credentials }
-        );
-        if (confirmation !== true) return confirmation;
+        const listing = await this.#cli.listProvidersAfterAuthorization();
+        if (!Array.isArray(listing)) throw new UstCliError("UST 供应商列表格式无效。");
+        const provider = listing.find((item) => isRecord(item) && item.id === input.provider_id);
+        if (!isRecord(provider) || !Array.isArray(provider.auth_profiles)) {
+          throw new UstCliError("找不到指定供应商或其认证配置。请先检查供应商列表。");
+        }
+        const selected = provider.auth_profiles.find((item) => isRecord(item) && item.name === input.profile);
+        if (!isRecord(selected) || !Array.isArray(selected.fields)) {
+          throw new UstCliError("指定供应商认证档案不存在或未定义字段。");
+        }
+        const requiredFields = selected.fields
+          .filter((field): field is JsonObject => isRecord(field) && typeof field.name === "string")
+          .map((field) => field.name as string);
+        if (requiredFields.length === 0) throw new UstCliError("该认证档案没有可配置的凭据字段。");
+
+        const fieldTitles: Record<string, string> = {
+          token: "API Token",
+          api_key: "API Key",
+          username: "用户名",
+          password: "密码",
+          access_key_id: "AccessKey ID",
+          access_key_secret: "AccessKey Secret",
+          headers: "认证请求头"
+        };
+        const shape: Record<string, z.ZodType> = Object.create(null) as Record<string, z.ZodType>;
+        for (const field of requiredFields) {
+          if (field === "headers") {
+            shape.headers_json = z.string().min(2).meta({
+              title: "认证请求头 JSON",
+              description: "输入 JSON 对象，例如 {\"Userid\":\"...\",\"Token\":\"...\"}。值仅用于本次本地配置写入。"
+            });
+          } else {
+            shape[field] = z.string().min(1).meta({
+              title: fieldTitles[field] ?? field,
+              description: "敏感配置值，仅用于本次本地配置写入。"
+            });
+          }
+        }
+        shape.api_base_url = z.string().url().optional().meta({
+          title: "自定义 API 地址（可选）",
+          description: "仅允许使用供应商 provider.yaml 中 api.allowed_hosts 已列出的主机名。"
+        });
+        const credentialSchema = z.object(shape);
+        const prior = inputResponse(ctx.mcpReq.inputResponses, "ust_provider_credentials");
+        if (prior.kind === "elicit" && prior.action !== "accept") {
+          return failure(new Error("用户取消或拒绝凭据输入，未修改配置。"));
+        }
+        const accepted = acceptedContent(ctx.mcpReq.inputResponses, "ust_provider_credentials", credentialSchema);
+        if (!accepted) {
+          if (prior.kind === "elicit" && prior.action === "accept") {
+            return failure(new Error("凭据表单返回的数据无效，未修改配置。"));
+          }
+          return inputRequired({
+            inputRequests: {
+              ust_provider_credentials: inputRequired.elicit({
+                message: "配置 " + String(provider.name ?? input.provider_id) + "（认证档案：" + input.profile + "）\n请在此表单中填写凭据。提交后会直接保存到本机 UST 的 credentials.yaml；敏感字段不会作为工具参数交给模型。API 地址可留空，使用供应商默认地址。",
+                requestedSchema: credentialSchema
+              })
+            }
+          });
+        }
+        const credentials: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(accepted)) {
+          if (key === "headers_json") {
+            let headers: unknown;
+            try { headers = JSON.parse(String(value)) as unknown; }
+            catch { throw new UstCliError("认证请求头必须是有效 JSON 对象。"); }
+            if (!isRecord(headers) || Object.values(headers).some((item) => typeof item !== "string")) {
+              throw new UstCliError("认证请求头必须是字符串键值组成的 JSON 对象。");
+            }
+            credentials.headers = headers;
+          } else if (value !== undefined && value !== "") {
+            credentials[key] = value;
+          }
+        }
         return result(await this.#cli.configureProviderAfterAuthorization(
-          input.provider_id, input.profile, input.credentials
+          input.provider_id, input.profile, credentials
         ));
       } catch (error) {
         return failure(error);
       }
     });
-
 
     for (const tool of this.#manifest?.tools ?? []) {
       const inputSchema = ustJsonSchemaToZod(tool.inputSchema);
