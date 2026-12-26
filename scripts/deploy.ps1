@@ -249,7 +249,8 @@ switch ($Action) {
     "install" {
         Install-App
     }
-    "update" { Install-App }\n    "uninstall" {
+    "update" { Install-App }
+    "uninstall" {
         Uninstall-App
     }
     "print-config" {
