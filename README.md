@@ -77,13 +77,13 @@ bash scripts/deploy.sh print-config
 
 更新前先更新本地 Git 工作区，再执行 `.\scripts\deploy.ps1 -Action update`。卸载使用 `.\scripts\deploy.ps1 -Action uninstall`；默认保留配置和凭证，只有显式添加 `-PurgeConfig` 才会删除配置。
 
-Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
+Linux 和 Windows 脚本均默认以执行安装命令时的当前目录作为安装根目录：程序位于 `./app`，运行时位于 `./runtime`，启动器位于 `./bin`，Master 配置位于 `./config/masters.json`。可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
 STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上以 `在配置文件 `runtime.transport` 中设置为 `http`` 部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
 
 ## Master 连接配置
 
-部署后编辑用户配置目录中的 `masters.json`。每个 `masters` 数组元素代表一个独立的 Sui Master：
+部署后编辑当前安装目录下的 `config/masters.json`（或 `SUI_MCP_CONFIG_DIR` 指定目录中的 `masters.json`）。每个 `masters` 数组元素代表一个独立的 Sui Master：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -169,7 +169,7 @@ Windows、macOS 和 Linux 的 MCP 客户端均可使用同一配置思路；客�
 
 [在 VS Code 中添加 Sui MCP](vscode:mcp/install?%7B%22name%22%3A%22sui-mcp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22--yes%22%2C%22--allow-git%3Dall%22%2C%22github%3Amcqwyhud%2Fsui-mcp%23main%22%5D%7D)
 
-首次使用前，先在本机创建 Master 配置文件：Windows 默认位于 `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux 默认位于 `~/.config/sui-mcp/masters.json`。内容可复制仓库中的 [masters.example.json](config/masters.example.json)，并替换为真实 Master 地址。然后在本机终端安全录入 Master 凭证：
+通过部署脚本安装时，Master 配置默认位于安装目录的 `config/masters.json`。直接使用 GitHub/npx 启动时，仍使用系统标准用户配置目录（Windows `%APPDATA%\\sui-mcp\\masters.json`，macOS/Linux `~/.config/sui-mcp/masters.json`）。内容可复制仓库中的 [masters.example.json](config/masters.example.json)，并替换为真实 Master 地址。然后在本机终端安全录入 Master 凭证：
 
 ```bash
 npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
