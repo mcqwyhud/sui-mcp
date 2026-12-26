@@ -37,10 +37,10 @@ bash scripts/deploy.sh install
 
 默认安装目录是执行安装命令时的当前目录下的 `sui-mcp/`（可用 `SUI_MCP_HOME` 显式覆盖）：
 
-- 程序：`./app`
-- Node.js 运行时（仅在本机没有合适 LTS 时安装）：`./runtime`
-- 启动命令：`./bin/sui-mcp`
-- Master 配置：`./config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
+- 程序：`sui-mcp/app`
+- Node.js 运行时（仅在本机没有合适 LTS 时安装）：`sui-mcp/runtime`
+- 启动命令：`sui-mcp/bin/sui-mcp`
+- Master 配置：`sui-mcp/config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
 
 安装脚本不会修改系统 PATH；使用脚本输出的完整启动命令，或自行将 `./bin` 加入 PATH。配置和凭证保存在安装目录中。
 
@@ -52,12 +52,12 @@ bash scripts/deploy.sh install
 .\scripts\deploy.ps1 -Action install
 ```
 
-默认安装目录就是执行安装命令时的当前目录（可用 `SUI_MCP_HOME` 显式覆盖）：
+默认安装目录是执行安装命令时的当前目录下的 `sui-mcp/`（可用 `SUI_MCP_HOME` 显式覆盖）：
 
-- 程序：`./app`
-- Node.js 运行时：`./runtime`
-- 启动命令：`./bin/sui-mcp.cmd`
-- Master 配置：`./config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
+- 程序：`sui-mcp/app`
+- Node.js 运行时：`sui-mcp/runtime`
+- 启动命令：`sui-mcp/bin/sui-mcp.cmd`
+- Master 配置：`sui-mcp/config/masters.json`（可用 `SUI_MCP_CONFIG_DIR` 显式覆盖）
 
 安装脚本不会修改系统 PATH；使用脚本输出的完整启动命令，或自行将 `./bin` 加入 PATH。配置和凭证保存在安装目录中。
 安装完成后，脚本会显示下一步操作和通用 MCP 配置片段。若更新代码，先更新本地 Git 工作区，再运行对应的 `update` 命令。
