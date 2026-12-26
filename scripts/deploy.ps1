@@ -13,7 +13,7 @@ $AppDir = Join-Path $InstallRoot "app"
 $RuntimeDir = Join-Path $InstallRoot "runtime"
 $BinDir = if ($env:SUI_MCP_BIN_DIR) { $env:SUI_MCP_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 $ConfigDir = if ($env:APPDATA) { Join-Path $env:APPDATA $AppName } else { Join-Path $HOME ".config\$AppName" }
-$ConfigFile = if ($env:SUI_MCP_CONFIG) { $env:SUI_MCP_CONFIG } else { Join-Path $ConfigDir "masters.json" }
+$ConfigFile = Join-Path $ConfigDir "masters.json"
 $CommandPath = Join-Path $BinDir "sui-mcp.cmd"
 $ScriptRoot = Split-Path -Parent $PSScriptRoot
 
