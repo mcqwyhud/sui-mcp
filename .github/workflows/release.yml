@@ -62,6 +62,7 @@ jobs:
         with:
           node-version: 24
       - name: Apply release version
+        shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: npm version "$VERSION" --no-git-tag-version --ignore-scripts
