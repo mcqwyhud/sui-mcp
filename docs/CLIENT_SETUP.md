@@ -13,7 +13,7 @@ Sui MCP 使用官方 MCP TypeScript SDK，通过 **STDIO** 与 AI 客户端通�
 - **协议兼容：** 所有实现兼容 MCP STDIO 的客户端都可以使用同一个 Sui MCP 程序。
 - **客户端配置：** 不同客户端的设置入口、配置文件位置、JSON 外层结构和重载方式可能不同。不存在一个能被所有客户端原样导入的统一配置文件。
 
-当前第一阶段只提供本地 STDIO，不提供远程 HTTP MCP URL。不能把 Master 的 API 地址或 GitHub 仓库地址直接当作 MCP Server 地址。
+除本地 STDIO 外，Sui MCP 也支持远程 Streamable HTTP + OAuth。远程客户端连接 MCP Resource URL（通常为 `https://你的域名/mcp`），并按 [Remote HTTP OAuth](REMOTE_HTTP_OAUTH.md) 配置总控授权、HTTPS 反向代理和 Host allowlist。不能把 Master 的 API 地址或 GitHub 仓库地址直接当作 MCP Server 地址。
 
 ## 2. 安装位置
 
