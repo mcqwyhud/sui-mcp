@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprotocol/server";
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { MasterHttpClient } from "../http/master-http-client.js";
 import { CredentialsInvalidError, CredentialsRequiredError } from "../auth/auth-manager.js";
@@ -491,13 +491,15 @@ export class MasterToolCatalog {
     ));
   }
 
-  register(server: McpServer): void {
+  register(server: McpServer, caller?: AuthInfo): void {
     const registered = new Map<string, ReturnType<McpServer["registerTool"]>>();
+    const callerMasterId = typeof caller?.extra?.masterId === "string" ? caller.extra.masterId : undefined;
     const registerPrepared = () => {
       for (const handle of registered.values()) handle.remove();
       registered.clear();
       for (const tools of this.#prepared.values()) {
         for (const tool of tools) {
+          if (callerMasterId && tool.masterId !== callerMasterId) continue;
           const summary = tool.operation.summary ?? tool.operation.operationId ?? tool.operation.identity;
           const riskNote = tool.highRisk
             ? " 高风险操作：执行前必须向用户说明影响并取得明确确认。"
@@ -584,7 +586,7 @@ export class MasterToolCatalog {
                     isError: true,
                     content: [{
                       type: "text",
-                      text: "Master 管理员认证失败（HTTP 401）。请检查或重新录入管理员凭证：sui-mcp credentials set " + tool.masterId
+                      text: authInfo ? "OAuth 委托令牌无效或已过期，请重新登录 AI 客户端。" : "Master 管理员认证失败（HTTP 401）。请检查或重新录入管理员凭证：sui-mcp credentials set " + tool.masterId
                     }]
                   };
                 }
@@ -634,12 +636,13 @@ export class MasterToolCatalog {
         description: "查看已配置 Master 的 OpenAPI 加载状态、动态工具数量及凭证配置指引；若业务工具尚未出现，应先调用本工具查看状态。结果不会显示密码或凭证内容。",
         inputSchema: z.object({})
       },
-      async () => ({
-        content: [{
-          type: "text",
-          text: outputText(this.getStatuses())
-        }]
-      })
+      async (_input, context) => {
+        const masterId = context.http?.authInfo?.extra?.masterId;
+        const statuses = typeof masterId === "string"
+          ? this.getStatuses().filter(status => status.masterId === masterId)
+          : this.getStatuses();
+        return { content: [{ type: "text", text: outputText(statuses) }] };
+      }
     );
 
     server.registerTool(
@@ -649,12 +652,13 @@ export class MasterToolCatalog {
         description: "列出每个 Master 的 OpenAPI operation 状态：已注册、已排除、已跳过或暂不支持，并给出原因。",
         inputSchema: z.object({})
       },
-      async () => ({
-        content: [{
-          type: "text",
-          text: outputText(this.getCapabilities())
-        }]
-      })
+      async (_input, context) => {
+        const masterId = context.http?.authInfo?.extra?.masterId;
+        const capabilities = typeof masterId === "string"
+          ? this.getCapabilities().filter(item => item.masterId === masterId)
+          : this.getCapabilities();
+        return { content: [{ type: "text", text: outputText(capabilities) }] };
+      }
     );
 
     server.registerTool(

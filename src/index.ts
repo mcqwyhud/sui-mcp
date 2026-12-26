@@ -41,7 +41,7 @@ function parseScopes(value: unknown): string[] {
   return [];
 }
 
-async function startHttpServer(createServer: () => McpServer): Promise<void> {
+async function startHttpServer(createServer: (authInfo?: AuthInfo) => McpServer): Promise<void> {
   const issuer = process.env.SUI_MCP_OAUTH_ISSUER?.trim();
   const clientId = process.env.SUI_MCP_OAUTH_CLIENT_ID?.trim();
   const clientSecret = process.env.SUI_MCP_OAUTH_CLIENT_SECRET;
@@ -129,7 +129,7 @@ async function startHttpServer(createServer: () => McpServer): Promise<void> {
   const app = createMcpExpressApp({ host, ...(allowedHosts.length ? { allowedHosts } : {}) });
   app.use(express.json({ limit: "1mb" }));
   app.use(mcpAuthMetadataRouter({ oauthMetadata, resourceServerUrl: resourceUrl }));
-  const nodeHandler = toNodeHandler(createMcpHandler(() => createServer()));
+  const nodeHandler = toNodeHandler(createMcpHandler(({ authInfo }) => createServer(authInfo)));
   app.all("/mcp", auth, (req, res) => void nodeHandler(req, res, req.body));
   await new Promise<void>((resolve, reject) => {
     const server = app.listen(port, host, () => {
@@ -186,10 +186,10 @@ async function main(): Promise<void> {
   }
 
   await masterCatalog.refresh();
-  function createServer(): McpServer {
+  function createServer(authInfo?: AuthInfo): McpServer {
     const server = new McpServer({ name: "sui-mcp", version: "0.3.0" });
-    masterCatalog.register(server);
-    ustCatalog.register(server);
+    masterCatalog.register(server, authInfo);
+    ustCatalog.register(server, authInfo);
     return server;
   }
 

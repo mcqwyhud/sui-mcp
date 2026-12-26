@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { z } from "zod";
 import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprotocol/server";
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_INPUT = 1024 * 1024;
@@ -423,7 +423,8 @@ export class UstToolCatalog {
     this.#manifest = await this.#cli.listTools();
   }
 
-  register(server: McpServer): void {
+  register(server: McpServer, caller?: AuthInfo): void {
+    if (caller && caller.extra?.masterId !== process.env.SUI_MCP_OAUTH_MASTER_ID?.trim()) return;
     server.registerTool("ust_status", {
       title: "检查 UST 工具状态",
       description: "检查 UST CLI 是否已安装并可执行。UST 由 MCP 以子进程按需调用，不启动常驻服务。",
