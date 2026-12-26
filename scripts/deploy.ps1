@@ -142,6 +142,26 @@ function Get-LatestRelease {
     }
 }
 
+function Install-Ust {
+    $UstInstallDir = Join-Path (Split-Path -Parent $InstallRoot) "ust"
+    $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("sui-mcp-ust-installer-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
+    try {
+        $InstallerPath = Join-Path $TempDir "install.ps1"
+        $InstallerUrl = "https://raw.githubusercontent.com/mcqwyhud/unified-service-tool/main/install.ps1"
+        Write-Log "下载并更新 UST，安装目录：$UstInstallDir"
+        Invoke-WebRequest -UseBasicParsing -Uri $InstallerUrl -OutFile $InstallerPath
+        & $InstallerPath -InstallDir $UstInstallDir
+        if ($LASTEXITCODE -ne 0) { Stop-WithError "UST 安装脚本执行失败。" }
+        if (-not (Test-Path (Join-Path $UstInstallDir "ust.exe") -PathType Leaf)) {
+            Stop-WithError "UST 更新后未找到 ust.exe。"
+        }
+        Write-Log "UST 程序已更新；现有 ust.yaml、config 和 data 保留。"
+    } finally {
+        if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Install-App {
     Ensure-Node
     $Arch = Get-Architecture
@@ -209,6 +229,7 @@ function Install-App {
                 Write-Log "警告：新版已部署成功，但旧版本备份暂时无法清理；可能仍有进程占用文件。备份保留在：$BackupDir"
             }
         }
+        Install-Ust
         Write-Log "安装完成：$CommandPath（$($Release.tag_name)）"
         Write-Log "配置和凭证保存在：$ConfigFile"
         Write-Log "然后在本机终端执行：`"$CommandPath`" credentials set <master-id>"
