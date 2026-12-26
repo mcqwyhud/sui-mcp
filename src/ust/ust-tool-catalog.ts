@@ -221,7 +221,7 @@ export class UstCliClient {
   readonly #authorize: PermissionAuthorizer;
 
   constructor(
-    command = process.env.UST_BIN?.trim() || "ust",
+    command = "ust",
     timeoutMs = DEFAULT_TIMEOUT_MS,
     authorize: PermissionAuthorizer = async () => false
   ) {
