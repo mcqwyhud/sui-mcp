@@ -146,11 +146,11 @@ test("automatically discovers UST beside the MCP working directory", () => {
 
 test("sanitizes local UST diagnostics while preserving actionable error details", () => {
   const safe = sanitizeUstDiagnostic(
-    "\\u001b[31mprovider returned HTTP status 401\\u001b[0m\\nBearer abc.def.secret token=topsecret api_key:anothersecret"
+    "\u001b[31mprovider returned HTTP status 401\u001b[0m\nBearer abc.def.secret token=topsecret api_key:anothersecret"
   );
   assert.match(safe, /provider returned HTTP status 401/);
-  assert.match(safe, /Bearer \\[已隐藏\\]/);
-  assert.doesNotMatch(safe, /abc\\.def\\.secret|topsecret|anothersecret/);
+  assert.match(safe, /Bearer \[已隐藏\]/);
+  assert.doesNotMatch(safe, /abc\.def\.secret|topsecret|anothersecret/);
 });
 
 test("limits UST diagnostic output", () => {
