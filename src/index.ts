@@ -234,7 +234,7 @@ async function main(): Promise<void> {
   };
 
   const ustCli = new UstCliClient(runtime.ust.binaryPath, undefined, authorizeUst);
-  const ustCatalog = new UstToolCatalog(ustCli);
+  const ustCatalog = new UstToolCatalog(ustCli, oauthMasterId);
   try {
     await ustCatalog.discover();
   } catch (error) {
