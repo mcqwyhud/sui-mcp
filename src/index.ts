@@ -232,7 +232,7 @@ async function main(): Promise<void> {
     return data.permissionCode === permissionCode && data.allowed === true;
   };
 
-  const ustCli = new UstCliClient(runtime.ust.binaryPath, undefined, authorizeUst);
+  const ustCli = new UstCliClient(runtime.ust.binaryPath, undefined, authorizeUst, runtime.ust.configPath);
   const ustCatalog = new UstToolCatalog(ustCli, oauthMasterId);
   try {
     await ustCatalog.discover();
