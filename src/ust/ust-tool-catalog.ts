@@ -284,8 +284,9 @@ export class UstCliClient {
     await this.#requirePermission(permissionCode, subjectToken);
   }
 
-  async call(toolId: string, input: unknown, subjectToken?: string): Promise<unknown> {
-    await this.authorize(toolId, subjectToken);
+  async call(toolId: string, input: unknown, subjectToken?: string, effect?: UstEffect): Promise<unknown> {
+    if (!effect) throw new UstCliError("缺少 UST 工具风险等级；拒绝执行：" + toolId);
+    await this.authorize(ustPermissionCodeForTool(toolId, effect), subjectToken);
     return this.callAfterAuthorization(toolId, input);
   }
 
