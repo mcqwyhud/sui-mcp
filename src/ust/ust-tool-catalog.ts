@@ -494,7 +494,7 @@ export class UstToolCatalog {
 
     server.registerTool("ust_configure_provider", {
       title: "配置 UST 供应商凭据",
-      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先调用 ust_list_providers 查看 auth_profiles 中的 auth_type 和 fields；credentials 对象必须使用该认证类型对应的字段名。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers。只会返回保存字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行；保存前需要用户确认。",
+      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先调用 ust_list_providers 查看 auth_profiles 中的 auth_type 和 fields；credentials 对象必须使用该认证类型对应的字段名。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers；还可选提供 api_base_url 覆盖 API 地址，但主机名必须在供应商 provider.yaml 的 allowed_hosts 白名单中。只会返回保存字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行；保存前需要用户确认。",
       inputSchema: z.object({
         provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
         profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main"),
