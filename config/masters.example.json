@@ -17,5 +17,10 @@
       "credentialRef": "keyring:master/secondary",
       "openApiPath": "/v3/api-docs"
     }
-  ]
+  ],
+  "runtime": {
+    "transport": "stdio",
+    "http": { "host": "127.0.0.1", "port": 3000, "allowedHosts": [] },
+    "ust": {}
+  }
 }
