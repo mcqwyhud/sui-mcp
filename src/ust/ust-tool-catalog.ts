@@ -9,7 +9,7 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_SCHEMA_DEPTH = 64;
 
-type PermissionAuthorizer = (permissionCode: string) => Promise<boolean>;
+type PermissionAuthorizer = (permissionCode: string, subjectToken?: string) => Promise<boolean>;
 type JsonObject = Record<string, unknown>;
 export type UstEffect = "read" | "write" | "destructive";
 export type UstManifestTool = Readonly<{
@@ -230,10 +230,10 @@ export class UstCliClient {
     this.#authorize = authorize;
   }
 
-  async #requirePermission(permissionCode: string): Promise<void> {
+  async #requirePermission(permissionCode: string, subjectToken?: string): Promise<void> {
     let allowed = false;
     try {
-      allowed = await this.#authorize(permissionCode);
+      allowed = await this.#authorize(permissionCode, subjectToken);
     } catch {
       throw new UstCliError("无法向总控完成权限校验；为安全起见，本次 UST 调用未执行。");
     }
@@ -428,8 +428,8 @@ export class UstToolCatalog {
       title: "检查 UST 工具状态",
       description: "检查 UST CLI 是否已安装并可执行。UST 由 MCP 以子进程按需调用，不启动常驻服务。",
       inputSchema: z.object({})
-    }, async () => {
-      try { return result({ version: await this.#cli.version(), status: "ready" }); }
+    }, async (_input, ctx) => {
+      try { return result({ version: await this.#cli.version(ctx.http?.authInfo?.token), status: "ready" }); }
       catch (error) { return failure(error); }
     });
 
@@ -437,8 +437,8 @@ export class UstToolCatalog {
       title: "列出 UST 全部供应商",
       description: "读取 UST 当前配置的所有供应商及其已配置操作。新增供应商无需修改 SUI-MCP。",
       inputSchema: z.object({})
-    }, async () => {
-      try { return result(await this.#cli.listProviders()); }
+    }, async (_input, ctx) => {
+      try { return result(await this.#cli.listProviders(ctx.http?.authInfo?.token)); }
       catch (error) { return failure(error); }
     });
 
@@ -446,8 +446,8 @@ export class UstToolCatalog {
       title: "列出 UST 服务能力类别",
       description: "读取 UST config/capabilities 中定义的全部服务能力。",
       inputSchema: z.object({})
-    }, async () => {
-      try { return result(await this.#cli.listCapabilities()); }
+    }, async (_input, ctx) => {
+      try { return result(await this.#cli.listCapabilities(ctx.http?.authInfo?.token)); }
       catch (error) { return failure(error); }
     });
 
@@ -467,15 +467,15 @@ export class UstToolCatalog {
           destructiveHint: tool.effect === "destructive",
           openWorldHint: true
         }
-      }, async (input, extra) => {
+      }, async (input, ctx) => {
         try {
-          // Check Master permission before prompting for confirmation; never ask users to approve an action they cannot execute.
-          await this.#cli.authorize(tool.id);
+          // Check Master permission as the authenticated remote caller before prompting for confirmation.
+          await this.#cli.authorize(tool.id, ctx.http?.authInfo?.token);
           if (tool.effect !== "read") {
             const operation = tool.effect === "destructive"
               ? tool.id + "（不可逆/破坏性操作）"
               : tool.id + "（写操作）";
-            const confirmation = requireWriteConfirmation(extra, operation, input);
+            const confirmation = requireWriteConfirmation(ctx, operation, input);
             if (confirmation !== true) return confirmation;
           }
           return result(await this.#cli.callAfterAuthorization(tool.id, input));

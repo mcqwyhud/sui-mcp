@@ -561,6 +561,10 @@ export class MasterToolCatalog {
                   }
                 }
 
+                const authInfo = extra.http?.authInfo;
+                if (authInfo && authInfo.extra?.masterId !== tool.masterId) {
+                  return { isError: true, content: [{ type: "text", text: "当前登录身份不属于此 Master，已拒绝跨总控调用。" }] };
+                }
                 const request = buildOperationRequest(
                   tool.document,
                   tool.operation,
@@ -573,7 +577,7 @@ export class MasterToolCatalog {
                   headers: request.headers,
                   ...(request.contentType === undefined ? {} : { contentType: request.contentType }),
                   ...(request.body === undefined ? {} : { body: request.body })
-                });
+                }, authInfo?.token);
 
                 if (response.status === 401) {
                   return {
@@ -660,7 +664,10 @@ export class MasterToolCatalog {
         description: "检查已配置 Master 的连接和当前管理员会话，重新读取 OpenAPI 并注册动态业务工具。首次配置凭证后调用此工具，无需重启 MCP。",
         inputSchema: z.object({})
       },
-      async () => {
+      async (_input, context) => {
+        if (context.http?.authInfo) {
+          return { isError: true, content: [{ type: "text", text: "远程 OAuth 模式下不允许使用进程级凭据刷新工具目录；请由受控运维进程刷新。" }] };
+        }
         const statuses = await this.refresh();
         registerPrepared();
         return {

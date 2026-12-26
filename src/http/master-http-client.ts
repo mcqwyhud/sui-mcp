@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MasterRegistry } from "../registry/master-registry.js";
 import type { AuthManager } from "../auth/auth-manager.js";
 
@@ -26,11 +27,13 @@ export type MasterHttpResponse = Readonly<{
 const REQUEST_TIMEOUT_MS = 70_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const FORBIDDEN_PATH_SEGMENTS = new Set([".", ".."]);
+type DelegatedToken = Readonly<{ accessToken: string; expiresAt: number }>;
 
 export class MasterHttpClient {
   readonly #registry: MasterRegistry;
   readonly #auth: AuthManager;
   readonly #fetch: typeof fetch;
+  readonly #delegatedTokens = new Map<string, DelegatedToken>();
 
   constructor(registry: MasterRegistry, auth: AuthManager, fetcher: typeof fetch = fetch) {
     this.#registry = registry;
@@ -38,7 +41,7 @@ export class MasterHttpClient {
     this.#fetch = fetcher;
   }
 
-  async request(masterId: string, request: MasterHttpRequest): Promise<MasterHttpResponse> {
+  async request(masterId: string, request: MasterHttpRequest, subjectToken?: string): Promise<MasterHttpResponse> {
     const master = this.#registry.get(masterId);
     if (!master) throw new Error("Master 不存在或未启用");
 
@@ -55,15 +58,85 @@ export class MasterHttpClient {
       throw new Error("Master 请求体超过大小限制");
     }
 
+    if (subjectToken !== undefined) {
+      // Remote HTTP requests use only a token exchanged from this caller's verified token.
+      // Never fall back to the process-wide STDIO credential.
+      const delegatedToken = await this.#getDelegatedToken(subjectToken);
+      return this.#send(url, request.method, body, delegatedToken, request.headers, contentType);
+    }
+
     const token = await this.#auth.getAccessToken(masterId);
     let response = await this.#send(url, request.method, body, token, request.headers, contentType);
-
     if (response.status === 401) {
       const recoveredToken = await this.#auth.recoverAfterUnauthorized(masterId, token);
       response = await this.#send(url, request.method, body, recoveredToken, request.headers, contentType);
     }
-
     return response;
+  }
+
+  async #getDelegatedToken(subjectToken: string): Promise<string> {
+    const issuer = process.env.SUI_MCP_OAUTH_ISSUER?.trim();
+    const clientId = process.env.SUI_MCP_OAUTH_CLIENT_ID?.trim();
+    const clientSecret = process.env.SUI_MCP_OAUTH_CLIENT_SECRET;
+    if (!issuer || !clientId || !clientSecret) {
+      throw new Error("远程 OAuth Token Exchange 未配置；需要设置 SUI_MCP_OAUTH_ISSUER、SUI_MCP_OAUTH_CLIENT_ID 和 SUI_MCP_OAUTH_CLIENT_SECRET。");
+    }
+    const key = createHash("sha256").update(issuer).update("\0").update(subjectToken).digest("hex");
+    const cached = this.#delegatedTokens.get(key);
+    if (cached && cached.expiresAt > Date.now() + 30_000) return cached.accessToken;
+
+    const issuerBase = issuer.endsWith("/") ? issuer : issuer + "/";
+    const tokenUrl = new URL("oauth2/token", issuerBase);
+    const form = new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+      subject_token: subjectToken,
+      subject_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
+      audience: "sui-master-api",
+      scope: "sui-master-api"
+    });
+    let response: Response;
+    try {
+      response = await this.#fetch(tokenUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+          Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64")
+        },
+        body: form.toString(),
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000)
+      });
+    } catch {
+      throw new Error("Master OAuth Token Exchange 网络请求失败或超时；本次操作未执行。");
+    }
+    const raw = await this.#readLimitedBody(response);
+    if (!response.ok) throw new Error("Master OAuth Token Exchange 被拒绝（HTTP " + response.status + "）；本次操作未执行。");
+    let data: unknown;
+    try { data = JSON.parse(raw) as unknown; }
+    catch { throw new Error("Master OAuth Token Exchange 响应不是有效 JSON；本次操作未执行。"); }
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      throw new Error("Master OAuth Token Exchange 响应结构无效；本次操作未执行。");
+    }
+    const result = data as { access_token?: unknown; expires_in?: unknown };
+    if (typeof result.access_token !== "string" || !result.access_token
+      || typeof result.expires_in !== "number" || !Number.isFinite(result.expires_in) || result.expires_in <= 0) {
+      throw new Error("Master OAuth Token Exchange 未返回有效的委托访问令牌；本次操作未执行。");
+    }
+    const expiresAt = Date.now() + result.expires_in * 1000;
+    this.#delegatedTokens.set(key, { accessToken: result.access_token, expiresAt });
+    if (this.#delegatedTokens.size > 1000) {
+      for (const [cacheKey, value] of this.#delegatedTokens) {
+        if (value.expiresAt <= Date.now()) this.#delegatedTokens.delete(cacheKey);
+      }
+      while (this.#delegatedTokens.size > 1000) {
+        const oldest = this.#delegatedTokens.keys().next().value;
+        if (oldest === undefined) break;
+        this.#delegatedTokens.delete(oldest);
+      }
+    }
+    return result.access_token;
   }
 
   #buildUrl(

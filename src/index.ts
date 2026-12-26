@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 
-import { McpServer } from "@modelcontextprotocol/server";
+import express from "express";
+import {
+  createMcpExpressApp,
+  getOAuthProtectedResourceMetadataUrl,
+  mcpAuthMetadataRouter,
+  requireBearerAuth
+} from "@modelcontextprotocol/express";
+import type { OAuthTokenVerifier } from "@modelcontextprotocol/express";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler, McpServer, OAuthError, OAuthErrorCode } from "@modelcontextprotocol/server";
+import type { AuthInfo, OAuthMetadata } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadMasterRegistryConfig } from "./config/master-config.js";
 import { MasterRegistry } from "./registry/master-registry.js";
@@ -12,8 +22,7 @@ import { MasterToolCatalog } from "./openapi/master-tool-catalog.js";
 import { UstCliClient, UstToolCatalog } from "./ust/ust-tool-catalog.js";
 
 function isMissingFile(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error
-    && error.code === "ENOENT";
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 
 async function loadRegistry(): Promise<MasterRegistry> {
@@ -26,9 +35,113 @@ async function loadRegistry(): Promise<MasterRegistry> {
   }
 }
 
+function parseScopes(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  if (typeof value === "string") return value.split(/\s+/).filter(Boolean);
+  return [];
+}
+
+async function startHttpServer(createServer: () => McpServer): Promise<void> {
+  const issuer = process.env.SUI_MCP_OAUTH_ISSUER?.trim();
+  const clientId = process.env.SUI_MCP_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.SUI_MCP_OAUTH_CLIENT_SECRET;
+  const resourceValue = process.env.SUI_MCP_RESOURCE_URL?.trim();
+  const masterId = process.env.SUI_MCP_OAUTH_MASTER_ID?.trim();
+  if (!issuer || !clientId || !clientSecret || !resourceValue || !masterId) {
+    throw new Error("HTTP OAuth 模式缺少配置：SUI_MCP_OAUTH_ISSUER、SUI_MCP_OAUTH_CLIENT_ID、SUI_MCP_OAUTH_CLIENT_SECRET、SUI_MCP_RESOURCE_URL、SUI_MCP_OAUTH_MASTER_ID。");
+  }
+  const issuerBase = issuer.endsWith("/") ? issuer : issuer + "/";
+  const resourceUrl = new URL(resourceValue);
+  const metadataUrl = new URL(".well-known/oauth-authorization-server", issuerBase);
+  let oauthMetadata: OAuthMetadata;
+  try {
+    const response = await fetch(metadataUrl, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    oauthMetadata = await response.json() as OAuthMetadata;
+    if (oauthMetadata.issuer !== issuer.replace(/\/$/, "")) throw new Error("issuer 不匹配");
+  } catch {
+    throw new Error("无法读取 Master OAuth Authorization Server Metadata，检查 SUI_MCP_OAUTH_ISSUER。");
+  }
+
+  const verifier: OAuthTokenVerifier = {
+    async verifyAccessToken(token): Promise<AuthInfo> {
+      const form = new URLSearchParams({ token, token_type_hint: "access_token" });
+      let response: Response;
+      try {
+        response = await fetch(new URL("oauth2/introspect", issuerBase), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Accept: "application/json",
+            Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64")
+          },
+          body: form.toString(),
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000)
+        });
+      } catch {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, "Token validation unavailable");
+      }
+      if (!response.ok) throw new OAuthError(OAuthErrorCode.InvalidToken, "Token validation failed");
+      let claims: unknown;
+      try { claims = await response.json() as unknown; }
+      catch { throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid token response"); }
+      if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid token response");
+      }
+      const data = claims as Record<string, unknown>;
+      const audiences = typeof data.aud === "string" ? [data.aud]
+        : Array.isArray(data.aud) ? data.aud.filter((item): item is string => typeof item === "string") : [];
+      const sub = typeof data.sub === "string" ? data.sub : "";
+      const adminId = typeof data.admin_id === "string" ? data.admin_id : sub;
+      const exp = typeof data.exp === "number" ? data.exp : 0;
+      const scopes = parseScopes(data.scope);
+      if (data.active !== true || !sub || !adminId || !exp || exp <= Math.floor(Date.now() / 1000)
+        || !audiences.includes(resourceValue)) {
+        throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid or inactive token");
+      }
+      return {
+        token,
+        clientId: typeof data.client_id === "string" ? data.client_id : clientId,
+        scopes,
+        expiresAt: exp,
+        resource: resourceUrl,
+        extra: { sub, adminId, masterId }
+      };
+    }
+  };
+
+  const auth = requireBearerAuth({
+    verifier,
+    requiredScopes: ["mcp"],
+    resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resourceUrl),
+    expectedResource: resourceUrl
+  });
+  const host = process.env.SUI_MCP_HTTP_HOST?.trim() || "127.0.0.1";
+  const port = Number(process.env.SUI_MCP_HTTP_PORT || "3000");
+  const allowedHosts = (process.env.SUI_MCP_HTTP_ALLOWED_HOSTS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("SUI_MCP_HTTP_PORT 无效。");
+  if (host !== "127.0.0.1" && host !== "localhost" && allowedHosts.length === 0) {
+    throw new Error("非回环 HTTP 监听必须配置 SUI_MCP_HTTP_ALLOWED_HOSTS，拒绝启动无 Host 限制的服务。");
+  }
+
+  const app = createMcpExpressApp({ host, ...(allowedHosts.length ? { allowedHosts } : {}) });
+  app.use(express.json({ limit: "1mb" }));
+  app.use(mcpAuthMetadataRouter({ oauthMetadata, resourceServerUrl: resourceUrl }));
+  const nodeHandler = toNodeHandler(createMcpHandler(() => createServer()));
+  app.all("/mcp", auth, (req, res) => void nodeHandler(req, res, req.body));
+  await new Promise<void>((resolve, reject) => {
+    const server = app.listen(port, host, () => {
+      console.error("[sui-mcp] Streamable HTTP OAuth 服务已启动：" + resourceValue);
+      resolve();
+    });
+    server.on("error", reject);
+  });
+}
+
 async function main(): Promise<void> {
   if (await runCredentialCommand(process.argv.slice(2))) return;
-
   const registry = await loadRegistry();
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
@@ -36,21 +149,19 @@ async function main(): Promise<void> {
   const masterCatalog = new MasterToolCatalog(registry, http);
   const enabledMasters = registry.listEnabled();
   const configuredUstMasterId = process.env.SUI_MCP_UST_MASTER_ID?.trim();
-  const ustMasterId = configuredUstMasterId
-    || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
+  const ustMasterId = configuredUstMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
 
-  const authorizeUst = async (permissionCode: string): Promise<boolean> => {
-    if (!ustMasterId) {
-      throw new Error("UST 权限校验未配置唯一总控。请设置 SUI_MCP_UST_MASTER_ID；不能自动猜测总控实例。");
+  const authorizeUst = async (permissionCode: string, subjectToken?: string): Promise<boolean> => {
+    if (!ustMasterId) throw new Error("UST 权限校验未配置唯一总控。请设置 SUI_MCP_UST_MASTER_ID。");
+    if (subjectToken && process.env.SUI_MCP_OAUTH_MASTER_ID?.trim() !== ustMasterId) {
+      throw new Error("当前 OAuth 管理员身份与 UST 授权总控不匹配，拒绝执行。");
     }
     const response = await http.request(ustMasterId, {
       method: "POST",
       path: "/api/auth/check-permission",
       body: { permissionCode }
-    });
-    if (response.status === 401) {
-      throw new Error("总控管理员认证失败，UST 调用已拒绝。");
-    }
+    }, subjectToken);
+    if (response.status === 401) throw new Error("总控管理员认证失败，UST 调用已拒绝。");
     if (response.status === 403) return false;
     if (response.status < 200 || response.status >= 300
       || typeof response.body !== "object" || response.body === null || Array.isArray(response.body)) {
@@ -67,9 +178,6 @@ async function main(): Promise<void> {
 
   const ustCli = new UstCliClient(undefined, undefined, authorizeUst);
   const ustCatalog = new UstToolCatalog(ustCli);
-
-  // Manifest 仅用于发现工具，不构成授权；每次实际调用仍逐工具向总控检查权限。
-  // UST 未安装或 Manifest 无效时不影响 Master MCP 工具启动，但不注册任何 UST 动态工具。
   try {
     await ustCatalog.discover();
   } catch (error) {
@@ -77,23 +185,25 @@ async function main(): Promise<void> {
       error instanceof Error ? error.message : "未知错误");
   }
 
-  // Master 工具按 OpenAPI 动态加载；UST 工具独立注册，UST 未安装不影响 SUI Master 工具。
   await masterCatalog.refresh();
-
   function createServer(): McpServer {
-    const server = new McpServer({
-      name: "sui-mcp",
-      version: "0.2.0"
-    });
+    const server = new McpServer({ name: "sui-mcp", version: "0.3.0" });
     masterCatalog.register(server);
     ustCatalog.register(server);
     return server;
   }
 
-  void serveStdio(createServer, {
-    onerror: (error) => console.error("[sui-mcp] MCP STDIO 错误：", error)
-  });
-  console.error("[sui-mcp] STDIO MCP 服务已启动。");
+  const transport = (process.env.SUI_MCP_TRANSPORT || "stdio").trim().toLowerCase();
+  if (transport === "stdio" || transport === "both") {
+    void serveStdio(createServer, {
+      onerror: (error) => console.error("[sui-mcp] MCP STDIO 错误：", error)
+    });
+    console.error("[sui-mcp] STDIO MCP 服务已启动。");
+  }
+  if (transport === "http" || transport === "both") await startHttpServer(createServer);
+  if (transport !== "stdio" && transport !== "http" && transport !== "both") {
+    throw new Error("SUI_MCP_TRANSPORT 仅支持 stdio、http 或 both。");
+  }
 }
 
 main().catch((error: unknown) => {
