@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseUstManifest, ustJsonSchemaToZod, ustPermissionCodeForTool } from "../dist/ust/ust-tool-catalog.js";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseUstManifest, ustJsonSchemaToZod, ustPermissionCodeForTool, resolveUstCommand } from "../dist/ust/ust-tool-catalog.js";
 
 const baseTool = {
   id: "resource.release",
@@ -112,4 +115,17 @@ test("rejects manifest IDs that collide after MCP name normalization", () => {
     schemaVersion: 1,
     tools: [makeTool("a".repeat(65))]
   }), /无效工具定义/);
+});
+
+test("automatically discovers UST beside the MCP working directory", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sui-mcp-ust-"));
+  try {
+    const binary = join(directory, "ust");
+    writeFileSync(binary, "");
+    assert.equal(resolveUstCommand(undefined, directory, "linux"), resolve(directory, "ust"));
+    assert.equal(resolveUstCommand("./custom-ust", directory, "linux"), "./custom-ust");
+    assert.equal(resolveUstCommand(undefined, directory, "win32"), "ust");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
