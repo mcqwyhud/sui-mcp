@@ -138,10 +138,7 @@ Windows：在仓库目录中执行部署脚本重新输出配置片段：
   "mcpServers": {
     "sui-mcp": {
       "command": "/本机实际路径/sui-mcp",
-      "args": [],
-      "env": {
-        "SUI_MCP_CONFIG": "/本机实际路径/masters.json"
-      }
+      "args": ["--config", "/本机实际路径/masters.json"]
     }
   }
 }
@@ -153,7 +150,7 @@ Windows 的 `command` 应使用部署脚本输出的 `sui-mcp.cmd` 完整路径�
 
 1. 启动命令（command）
 2. 参数（args，当前为空）
-3. 环境变量（至少包含 `SUI_MCP_CONFIG`）
+3. 配置文件路径参数（`--config`）
 
 Sui MCP 部署脚本不会擅自搜索或修改第三方客户端的配置文件，避免覆盖用户现有配置或误写入不兼容格式。它提供稳定的通用配置片段，客户端特定的导入步骤由各客户端自己的设置界面/文档决定。
 
