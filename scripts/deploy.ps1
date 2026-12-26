@@ -150,10 +150,8 @@ function Install-Ust {
         $Headers = @{ "User-Agent" = "sui-mcp-installer"; "Accept" = "application/vnd.github+json" }
         Write-Log "读取 UST 最新 Release。"
         $Release = Invoke-RestMethod -UseBasicParsing -Headers $Headers -Uri "https://api.github.com/repos/mcqwyhud/unified-service-tool/releases/latest"
-        $Asset = $Release.assets | Where-Object { $_.name -eq "unified-service-tool_windows_amd64.zip" } | Select-Object -First 1
-        if (-not $Asset) {
-            $Asset = $Release.assets | Where-Object { $_.name -eq "unified-cloud-buyer_windows_amd64.zip" } | Select-Object -First 1
-        }
+        $AssetName = "ust-$($Release.tag_name)-windows-x64.zip"
+        $Asset = $Release.assets | Where-Object { $_.name -eq $AssetName } | Select-Object -First 1
         if (-not $Asset -or -not $Asset.browser_download_url) {
             Stop-WithError "UST Release $($Release.tag_name) 缺少 Windows x64 安装包。"
         }
