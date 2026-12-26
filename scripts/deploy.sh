@@ -94,69 +94,70 @@ EOF
   mv -f "$temp_launcher" "$COMMAND_PATH" || { rm -f "$temp_launcher"; return 1; }
 }
 
+latest_release() {
+  local metadata="$1"
+  curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: sui-mcp-installer" \
+    "https://api.github.com/repos/mcqwyhud/sui-mcp/releases/latest" -o "$metadata" \
+    || fail "无法读取 GitHub 最新 Release；请确认网络可访问 GitHub，且仓库已有正式 Release。"
+  "$NODE_BIN" -e 'const r=require(process.argv[1]); if(!r.tag_name) process.exit(1); process.stdout.write(r.tag_name)' "$metadata" \
+    || fail "GitHub 未返回有效 Release 版本。"
+}
+
 install_app() {
-  [[ -f "$SCRIPT_ROOT/package.json" ]] || fail "请在 sui-mcp 仓库目录中运行脚本。"
-  [[ -f "$SCRIPT_ROOT/src/index.ts" ]] || fail "未找到 TypeScript 源码。"
+  require_linux
   ensure_node
   export PATH="$(dirname "$NODE_BIN"):$PATH"
 
-  log "安装依赖并编译 TypeScript。"
-  (cd "$SCRIPT_ROOT" && npm install --no-audit --no-fund)
-  (cd "$SCRIPT_ROOT" && npm run build)
+  local temp tag asset archive checksums expected
+  temp="$(mktemp -d)"
+  trap 'rm -rf "$temp"' RETURN
+  tag="$(latest_release "$temp/release.json")"
+  asset="sui-mcp-$tag-linux-$ARCH.tar.gz"
+  archive="$temp/$asset"
+  checksums="$temp/SHA256SUMS"
+  local base="https://github.com/mcqwyhud/sui-mcp/releases/download/$tag"
+  log "下载 GitHub Release $tag（linux-$ARCH）。"
+  curl -fL "$base/$asset" -o "$archive" || fail "Release 中没有 Linux $ARCH 安装包。"
+  curl -fL "$base/SHA256SUMS" -o "$checksums" || fail "无法下载 Release SHA256SUMS。"
+  expected="$(awk -v file="$asset" '$2 == file {print $1; exit}' "$checksums")"
+  [[ -n "$expected" ]] || fail "SHA256SUMS 中没有安装包校验记录。"
+  printf '%s  %s\n' "$expected" "$archive" | sha256sum -c - >/dev/null || fail "SUI MCP 安装包 SHA-256 校验失败。"
 
-  mkdir -p "$INSTALL_ROOT"
-  local temp_app
-  temp_app="$(mktemp -d "$INSTALL_ROOT/app.tmp.XXXXXX")"
-  cp "$SCRIPT_ROOT/package.json" "$temp_app/"
-  [[ -f "$SCRIPT_ROOT/package-lock.json" ]] && cp "$SCRIPT_ROOT/package-lock.json" "$temp_app/"
-  cp -R "$SCRIPT_ROOT/dist" "$temp_app/dist"
-  if [[ -f "$temp_app/package-lock.json" ]]; then
-    (cd "$temp_app" && npm ci --omit=dev --no-audit --no-fund)
-  else
-    (cd "$temp_app" && npm install --omit=dev --no-audit --no-fund)
-  fi
+  mkdir "$temp/extract"
+  tar -xzf "$archive" -C "$temp/extract"
+  local new_app="$temp/extract/app"
+  [[ -f "$new_app/dist/index.js" && -d "$new_app/node_modules" ]] || fail "Release 安装包结构不完整。"
+  [[ -f "$temp/extract/config/masters.example.json" ]] || fail "Release 中缺少 masters.example.json。"
 
-  # 先将旧版本移入备份目录；新版本替换失败时恢复旧版本，避免升级失败后丢失可用安装。
-  local backup_app="$INSTALL_ROOT/app.backup.$BASHPID"
-  rm -rf "$backup_app"
+  mkdir -p "$INSTALL_ROOT" "$CONFIG_DIR" "$BIN_DIR"
+  local backup="$INSTALL_ROOT/app.backup.$BASHPID"
+  rm -rf "$backup"
+  local had_previous=0
   if [[ -d "$APP_DIR" ]]; then
-    mv "$APP_DIR" "$backup_app"
-  fi
-  if ! mv "$temp_app" "$APP_DIR"; then
-    if [[ -d "$backup_app" ]]; then
-      mv "$backup_app" "$APP_DIR" || fail "新版本安装失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
-    fi
-    fail "新版本安装失败，未覆盖原有安装。"
+    mv "$APP_DIR" "$backup"
+    had_previous=1
   fi
 
-  # 启动器与配置初始化也属于安装事务；全部成功前保留旧版本备份。
-  if ! write_launcher; then
+  rollback_install() {
     rm -rf "$APP_DIR"
-    if [[ -d "$backup_app" ]]; then
-      mv "$backup_app" "$APP_DIR" || fail "启动器写入失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
+    if [[ "$had_previous" == "1" && -d "$backup" ]]; then
+      mv "$backup" "$APP_DIR" || fail "安装失败，且旧版本恢复失败；旧版本备份位于：$backup"
     else
       rm -f "$COMMAND_PATH"
     fi
+  }
+
+  if ! mv "$new_app" "$APP_DIR"; then
+    rollback_install
+    fail "新版本切换失败，已恢复旧版本。"
+  fi
+  if ! write_launcher; then
+    rollback_install
     fail "启动器写入失败，已回滚程序目录。"
   fi
-
-  if ! mkdir -p "$(dirname "$CONFIG_FILE")"; then
-    rm -rf "$APP_DIR"
-    if [[ -d "$backup_app" ]]; then
-      mv "$backup_app" "$APP_DIR" || fail "配置初始化失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
-    else
-      rm -f "$COMMAND_PATH"
-    fi
-    fail "无法创建配置目录，已回滚程序目录。"
-  fi
   if [[ ! -f "$CONFIG_FILE" ]]; then
-    if ! cp "$SCRIPT_ROOT/config/masters.example.json" "$CONFIG_FILE"; then
-      rm -rf "$APP_DIR"
-      if [[ -d "$backup_app" ]]; then
-        mv "$backup_app" "$APP_DIR" || fail "配置初始化失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
-      else
-        rm -f "$COMMAND_PATH"
-      fi
+    if ! cp "$temp/extract/config/masters.example.json" "$CONFIG_FILE"; then
+      rollback_install
       fail "创建初始配置失败，已回滚程序目录。"
     fi
     log "已创建初始配置：$CONFIG_FILE"
@@ -164,20 +165,21 @@ install_app() {
     log "保留现有配置：$CONFIG_FILE"
   fi
   if ! chmod 600 "$CONFIG_FILE"; then
-    rm -rf "$APP_DIR"
-    if [[ -d "$backup_app" ]]; then
-      mv "$backup_app" "$APP_DIR" || fail "配置权限设置失败，且旧版本恢复失败；旧版本备份位于：$backup_app"
-    else
-      rm -f "$COMMAND_PATH"
-    fi
+    rollback_install
     fail "无法设置配置文件权限，已回滚程序目录。"
   fi
 
-  rm -rf "$backup_app"
-  log "安装完成：$COMMAND_PATH"
-  log "下一步：编辑 $CONFIG_FILE，启用并配置需要连接的 Master。"
+  if [[ -d "$backup" ]]; then
+    if rm -rf "$backup"; then
+      log "旧版本备份已清理。"
+    else
+      log "警告：新版已部署成功，但旧版本备份无法清理，保留在：$backup"
+    fi
+  fi
+  log "安装完成：$COMMAND_PATH（$tag）"
+  log "配置和凭证保存在：$CONFIG_FILE"
   log "然后在本机终端执行：$COMMAND_PATH credentials set <master-id>"
-  log "将以下通用 STDIO 配置片段加入 AI 客户端的 MCP 设置（客户端配置文件位置因产品而异）："
+  log "AI 客户端 STDIO 配置："
   print_config
 }
 
@@ -222,13 +224,7 @@ main() {
       require_linux
       install_app
       ;;
-    update)
-      require_linux
-      command -v git >/dev/null 2>&1 || fail "更新操作需要 git。"
-      git -C "$SCRIPT_ROOT" pull --ff-only
-      install_app
-      ;;
-    uninstall)
+    update)\n      install_app\n      ;;\n    uninstall)
       uninstall_app "${2:-}"
       ;;
     print-config)
