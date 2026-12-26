@@ -414,9 +414,11 @@ export function ustPermissionCodeForTool(toolId: string): string {
 export class UstToolCatalog {
   readonly #cli: UstCliClient;
   #manifest: UstManifest | undefined;
+  readonly #oauthMasterId: string | undefined;
 
-  constructor(cli = new UstCliClient()) {
+  constructor(cli = new UstCliClient(), oauthMasterId?: string) {
     this.#cli = cli;
+    this.#oauthMasterId = oauthMasterId;
   }
 
   async discover(): Promise<void> {
@@ -424,7 +426,7 @@ export class UstToolCatalog {
   }
 
   register(server: McpServer, caller?: AuthInfo): void {
-    if (caller && caller.extra?.masterId !== process.env.SUI_MCP_OAUTH_MASTER_ID?.trim()) return;
+    if (caller && caller.extra?.masterId !== this.#oauthMasterId) return;
     server.registerTool("ust_status", {
       title: "检查 UST 工具状态",
       description: "检查 UST CLI 是否已安装并可执行。UST 由 MCP 以子进程按需调用，不启动常驻服务。",
