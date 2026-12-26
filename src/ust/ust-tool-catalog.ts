@@ -504,7 +504,7 @@ export class UstToolCatalog {
 
     server.registerTool("ust_list_providers", {
       title: "列出 UST 全部供应商",
-      description: "读取 UST 供应商列表及本地配置状态、缺失字段数量和支持的操作。config_status 仅表示本地配置是否齐全；verification 为 not_checked 时不代表远程认证成功。若缺少配置，向用户报告并等待配置，不要自动切换供应商或搜索凭证。",
+      description: "读取 UST 供应商列表及本地配置状态、缺失字段数量、支持的操作和 API 地址。default_api_base_url 是供应商预置的官方地址，api_base_url 是当前实际生效地址，api_base_url_overridden 表示是否设置了高级覆盖。config_status 仅表示本地配置是否齐全；verification 为 not_checked 时不代表远程认证成功。若缺少配置，向用户报告并等待配置，不要自动切换供应商或搜索凭证。",
       inputSchema: z.object({})
     }, async (_input, ctx) => {
       try { return result(await this.#cli.listProviders(ctx.http?.authInfo?.token)); }
