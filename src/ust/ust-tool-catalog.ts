@@ -334,7 +334,7 @@ export class UstCliClient {
       }, this.#timeoutMs);
 
       child.on("error", (error) => {
-        finish(new UstCliError("无法启动 UST CLI。请安装 UST 并确认 PATH 或 UST_BIN 配置。原因：" + error.message));
+        finish(new UstCliError("无法启动 UST CLI。请将 UST 安装在 MCP 安装目录或 PATH 中，或在 masters.json 的 runtime.ust.binaryPath 中指定。原因：" + error.message));
       });
       child.stdout.on("data", (chunk: Buffer) => {
         outputBytes += chunk.length;
