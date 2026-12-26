@@ -522,7 +522,7 @@ export class UstToolCatalog {
 
     server.registerTool("ust_configure_provider", {
       title: "配置 UST 供应商凭据",
-      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。供应商官方 API 地址已预置在 provider.yaml 中，普通配置只会通过 MCP 客户端安全输入表单收集认证凭据；敏感值不会作为工具参数发送给模型。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers。提交表单后保存到本地，只返回字段名和状态，不会回显凭据值。需要自定义 API 地址时，另行使用 ust_configure_provider_api_base_url 高级工具。仅管理员权限 ust:admin 可执行。
+      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。供应商官方 API 地址已预置在 provider.yaml 中，普通配置只会通过 MCP 客户端安全输入表单收集认证凭据；敏感值不会作为工具参数发送给模型。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers。提交表单后保存到本地，只返回字段名和状态，不会回显凭据值。需要自定义 API 地址时，另行使用 ust_configure_provider_api_base_url 高级工具。仅管理员权限 ust:admin 可执行。",
       inputSchema: z.object({
         provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
         profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main")
