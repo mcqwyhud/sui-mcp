@@ -6,6 +6,7 @@ import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprot
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
+const MAX_STDERR = 16 * 1024;
 const MAX_INPUT = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
@@ -21,6 +22,17 @@ export type UstManifestTool = Readonly<{
   inputSchema: JsonObject;
 }>;
 export type UstManifest = Readonly<{ schemaVersion: 1; tools: readonly UstManifestTool[] }>;
+
+export function sanitizeUstDiagnostic(stderr: string): string {
+  return stderr
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [已隐藏]")
+    .replace(/((?:token|api[_-]?key|secret|password|passwd|access[_-]?key(?:[_-]?secret)?|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[已隐藏]")
+    .replace(/([?&](?:token|key|secret|api[_-]?key|access[_-]?key)=)[^&\s]+/gi, "$1[已隐藏]")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, MAX_STDERR);
+}
 
 export class UstCliError extends Error {
   constructor(message: string) {
@@ -337,7 +349,9 @@ export class UstCliClient {
         env: { ...process.env }
       });
       const stdout: Buffer[] = [];
+      const stderr: Buffer[] = [];
       let outputBytes = 0;
+      let stderrBytes = 0;
       let settled = false;
       const finish = (error?: Error, output = "") => {
         if (settled) return;
@@ -363,13 +377,23 @@ export class UstCliClient {
         }
         stdout.push(chunk);
       });
-      // stderr is intentionally not returned: provider/CLI errors must not leak credentials.
-      child.stderr.resume();
+      child.stderr.on("data", (chunk: Buffer) => {
+        if (stderrBytes >= MAX_STDERR) return;
+        const remaining = MAX_STDERR - stderrBytes;
+        const kept = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+        stderr.push(kept);
+        stderrBytes += kept.length;
+      });
       child.on("close", (code) => {
         if (settled) return;
         const out = Buffer.concat(stdout).toString("utf8");
         if (code !== 0) {
-          finish(new UstCliError("UST 执行失败（退出码 " + String(code) + "）。详细错误请在受控主机本地查看。"));
+          const diagnostic = sanitizeUstDiagnostic(Buffer.concat(stderr).toString("utf8"));
+          finish(new UstCliError(
+            "UST 执行失败（退出码 " + String(code) + "）。"
+            + (diagnostic ? " 本地错误信息：" + diagnostic : " UST 未提供详细错误信息。")
+            + "敏感字段已进行脱敏；如需进一步排查，请勿分享凭据文件或密钥。"
+          ));
           return;
         }
         finish(undefined, out);
@@ -498,7 +522,7 @@ export class UstToolCatalog {
 
     server.registerTool("ust_configure_provider", {
       title: "配置 UST 供应商凭据",
-      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。先读取供应商认证类型和字段，再通过 MCP 客户端的安全输入表单直接收集凭据；敏感值不会作为工具参数发送给模型。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers；还可选提供 api_base_url 覆盖 API 地址，但主机名必须在供应商 provider.yaml 的 allowed_hosts 白名单中。提交表单后保存到本地，只返回字段名和状态，不会回显凭据值。仅管理员权限 ust:admin 可执行。",
+      description: "在本机 UST 的 credentials.yaml 中配置或更新指定供应商认证资料。供应商官方 API 地址已预置在 provider.yaml 中，普通配置只会通过 MCP 客户端安全输入表单收集认证凭据；敏感值不会作为工具参数发送给模型。支持 bearer.token、api_key.api_key、basic.username/password、alibaba_rpc.access_key_id/access_key_secret、headers.headers。提交表单后保存到本地，只返回字段名和状态，不会回显凭据值。需要自定义 API 地址时，另行使用 ust_configure_provider_api_base_url 高级工具。仅管理员权限 ust:admin 可执行。
       inputSchema: z.object({
         provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
         profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).default("main")
@@ -549,10 +573,6 @@ export class UstToolCatalog {
             shape[field.name] = field.configured ? valueSchema.optional() : valueSchema;
           }
         }
-        shape.api_base_url = z.string().url().optional().meta({
-          title: "自定义 API 地址（可选）",
-          description: "仅允许使用供应商 provider.yaml 中 api.allowed_hosts 已列出的主机名。"
-        });
         const credentialSchema = z.object(shape);
         const prior = inputResponse(ctx.mcpReq.inputResponses, "ust_provider_credentials");
         if (prior.kind === "elicit" && prior.action !== "accept") {
@@ -566,7 +586,7 @@ export class UstToolCatalog {
           return inputRequired({
             inputRequests: {
               ust_provider_credentials: inputRequired.elicit({
-                message: "配置 " + String(provider.name ?? input.provider_id) + "（认证档案：" + input.profile + "）\n请在此表单中填写凭据。提交后会直接保存到本机 UST 的 credentials.yaml；敏感字段不会作为工具参数交给模型。API 地址可留空，使用供应商默认地址。",
+                message: "配置 " + String(provider.name ?? input.provider_id) + "（认证档案：" + input.profile + "）\n请在此表单中填写凭据。提交后会直接保存到本机 UST 的 credentials.yaml；敏感字段不会作为工具参数交给模型。官方 API 地址已由供应商配置预置，请只填写认证凭据。",
                 requestedSchema: credentialSchema
               })
             }
@@ -588,6 +608,63 @@ export class UstToolCatalog {
         }
         return result(await this.#cli.configureProviderAfterAuthorization(
           input.provider_id, input.profile, credentials
+        ));
+      } catch (error) {
+        return failure(error);
+      }
+    });
+
+    server.registerTool("ust_configure_provider_api_base_url", {
+      title: "高级配置 UST 供应商 API 地址",
+      description: "仅用于代理、私有部署或兼容 API 等高级场景。供应商官方 API 地址已预置，普通用户不需要调用此工具。通过安全输入表单设置 API 地址；UST 会严格校验 HTTPS 和 provider.yaml 中 api.allowed_hosts 白名单。将官方默认地址重新填入即可恢复官方地址。仅管理员权限 ust:admin 可执行。",
+      inputSchema: z.object({
+        provider_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+      })
+    }, async (input, ctx) => {
+      try {
+        await this.#cli.authorize("ust:admin", ctx.http?.authInfo?.token);
+        const listing = await this.#cli.listProvidersAfterAuthorization();
+        if (!Array.isArray(listing)) throw new UstCliError("UST 供应商列表格式无效。");
+        const provider = listing.find((item) => isRecord(item) && item.id === input.provider_id);
+        if (!isRecord(provider)) throw new UstCliError("找不到指定供应商。");
+        const profiles = Array.isArray(provider.auth_profiles) ? provider.auth_profiles : [];
+        const profile = profiles.find((item) => isRecord(item) && typeof item.name === "string");
+        if (!isRecord(profile) || typeof profile.name !== "string") {
+          throw new UstCliError("该供应商没有可用于保存高级 API 地址的认证档案。");
+        }
+        const defaultUrl = typeof provider.default_api_base_url === "string"
+          ? provider.default_api_base_url : "";
+        const currentUrl = typeof provider.api_base_url === "string"
+          ? provider.api_base_url : defaultUrl;
+        const endpointSchema = z.object({
+          api_base_url: z.string().url().meta({
+            title: "自定义 API 地址",
+            description: "必须使用供应商 provider.yaml 中 api.allowed_hosts 允许的主机名。输入官方默认地址即可恢复默认。"
+          })
+        });
+        const prior = inputResponse(ctx.mcpReq.inputResponses, "ust_provider_api_endpoint");
+        if (prior.kind === "elicit" && prior.action !== "accept") {
+          return failure(new Error("用户取消或拒绝 API 地址配置，未修改配置。"));
+        }
+        const accepted = acceptedContent(ctx.mcpReq.inputResponses, "ust_provider_api_endpoint", endpointSchema);
+        if (!accepted) {
+          if (prior.kind === "elicit" && prior.action === "accept") {
+            return failure(new Error("API 地址表单返回的数据无效，未修改配置。"));
+          }
+          return inputRequired({
+            inputRequests: {
+              ust_provider_api_endpoint: inputRequired.elicit({
+                message: "高级 API 地址设置：" + String(provider.name ?? input.provider_id)
+                  + "\n官方默认地址：" + defaultUrl
+                  + "\n当前生效地址：" + currentUrl
+                  + "\n普通使用无需修改。只有在使用代理、私有部署或兼容 API 时才填写自定义地址。",
+                requestedSchema: endpointSchema
+              })
+            }
+          });
+        }
+        return result(await this.#cli.configureProviderAfterAuthorization(
+          input.provider_id, profile.name, { api_base_url: accepted.api_base_url }
         ));
       } catch (error) {
         return failure(error);
