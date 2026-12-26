@@ -226,15 +226,18 @@ export function resolveUstCommand(configuredCommand?: string, workingDirectory =
 
 export class UstCliClient {
   readonly #command: string;
+  readonly #configPath: string | undefined;
   readonly #timeoutMs: number;
   readonly #authorize: PermissionAuthorizer;
 
   constructor(
     command?: string,
     timeoutMs = DEFAULT_TIMEOUT_MS,
-    authorize: PermissionAuthorizer = async () => false
+    authorize: PermissionAuthorizer = async () => false,
+    configPath?: string
   ) {
     this.#command = resolveUstCommand(command);
+    this.#configPath = configPath?.trim() || undefined;
     this.#timeoutMs = timeoutMs;
     this.#authorize = authorize;
   }
@@ -308,7 +311,8 @@ export class UstCliClient {
 
   async #run(args: string[], stdin?: string): Promise<string> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.#command, args, {
+      const childArgs = this.#configPath ? ["--config", this.#configPath, ...args] : args;
+      const child = spawn(this.#command, childArgs, {
         shell: false,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
