@@ -206,7 +206,32 @@ function Install-Ust {
         if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
+function Stop-InstalledProcesses {
+    $UstInstallDir = Join-Path (Split-Path -Parent $InstallRoot) "ust"
+    $UstExecutable = [System.IO.Path]::GetFullPath((Join-Path $UstInstallDir "ust.exe"))
+    $McpEntry = [System.IO.Path]::GetFullPath((Join-Path $AppDir "dist\index.js"))
+    try {
+        $Processes = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+            ($_.ExecutablePath -and [string]::Equals($_.ExecutablePath, $UstExecutable, [System.StringComparison]::OrdinalIgnoreCase)) -or
+            ($_.CommandLine -and $_.CommandLine.IndexOf($McpEntry, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+        }
+    } catch {
+        Stop-WithError "无法检查 MCP/UST 运行状态；为避免覆盖正在运行的程序，已中止更新。"
+    }
+    foreach ($ProcessInfo in $Processes) {
+        Write-Log "停止正在运行的进程：$($ProcessInfo.Name)（PID $($ProcessInfo.ProcessId)）"
+        Stop-Process -Id $ProcessInfo.ProcessId -Force -ErrorAction Stop
+        try {
+            Wait-Process -Id $ProcessInfo.ProcessId -Timeout 15 -ErrorAction SilentlyContinue
+        } catch {}
+        if (Get-Process -Id $ProcessInfo.ProcessId -ErrorAction SilentlyContinue) {
+            Stop-WithError "进程 PID $($ProcessInfo.ProcessId) 未能停止；已中止更新。"
+        }
+    }
+}
+
 function Install-App {
+    Stop-InstalledProcesses
     Ensure-Node
     $Arch = Get-Architecture
     $Release = Get-LatestRelease
@@ -285,6 +310,7 @@ function Install-App {
 }
 
 function Uninstall-App {
+    Stop-InstalledProcesses
     if (Test-Path $CommandPath) { Remove-Item $CommandPath -Force }
     if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
     if (Test-Path $RuntimeDir) { Remove-Item $RuntimeDir -Recurse -Force }
