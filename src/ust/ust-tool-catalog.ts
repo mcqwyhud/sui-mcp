@@ -372,7 +372,8 @@ function failure(error: unknown) {
     isError: true,
     content: [{
       type: "text" as const,
-      text: error instanceof Error ? error.message : "UST 调用失败。"
+      text: (error instanceof Error ? error.message : "UST 调用失败。")
+        + "\n请向用户报告本次失败并停止当前操作。除非用户明确要求排查，不要切换供应商、调用 Shell、搜索环境变量或读取客户端配置。写操作结果未知时先查询状态，不要直接重试。"
     }]
   };
 }
@@ -462,7 +463,7 @@ export class UstToolCatalog {
 
     server.registerTool("ust_list_providers", {
       title: "列出 UST 全部供应商",
-      description: "读取 UST 当前配置的所有供应商及其已配置操作。新增供应商无需修改 SUI-MCP。",
+      description: "读取 UST 供应商列表及本地配置状态、缺失字段数量和支持的操作。config_status 仅表示本地配置是否齐全；verification 为 not_checked 时不代表远程认证成功。若缺少配置，向用户报告并等待配置，不要自动切换供应商或搜索凭证。",
       inputSchema: z.object({})
     }, async (_input, ctx) => {
       try { return result(await this.#cli.listProviders(ctx.http?.authInfo?.token)); }
@@ -487,7 +488,7 @@ export class UstToolCatalog {
       const title = "UST " + tool.id;
       server.registerTool(name, {
         title,
-        description: tool.description,
+        description: tool.description + "\n失败时向用户报告并停止当前操作；不要自行切换供应商、执行 Shell 或搜索环境变量及客户端配置。写操作结果未知时先查询状态，不要直接重试。",
         inputSchema,
         annotations: {
           readOnlyHint: tool.effect === "read",
