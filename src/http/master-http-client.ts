@@ -27,6 +27,7 @@ export type MasterHttpResponse = Readonly<{
 const REQUEST_TIMEOUT_MS = 70_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const FORBIDDEN_PATH_SEGMENTS = new Set([".", ".."]);
+export type McpOAuthConfig = Readonly<{ issuer: string; clientId: string; clientSecret: string; resourceUrl: string }>;
 type DelegatedToken = Readonly<{ accessToken: string; expiresAt: number }>;
 
 function oauthBasicAuth(clientId: string, clientSecret: string): string {
@@ -38,12 +39,14 @@ export class MasterHttpClient {
   readonly #registry: MasterRegistry;
   readonly #auth: AuthManager;
   readonly #fetch: typeof fetch;
+  readonly #oauthConfig?: McpOAuthConfig;
   readonly #delegatedTokens = new Map<string, DelegatedToken>();
 
-  constructor(registry: MasterRegistry, auth: AuthManager, fetcher: typeof fetch = fetch) {
+  constructor(registry: MasterRegistry, auth: AuthManager, fetcher: typeof fetch = fetch, oauthConfig?: McpOAuthConfig) {
     this.#registry = registry;
     this.#auth = auth;
     this.#fetch = fetcher;
+    this.#oauthConfig = oauthConfig;
   }
 
   async request(masterId: string, request: MasterHttpRequest, subjectToken?: string): Promise<MasterHttpResponse> {
@@ -80,12 +83,13 @@ export class MasterHttpClient {
   }
 
   async #getDelegatedToken(subjectToken: string): Promise<string> {
-    const issuer = process.env.SUI_MCP_OAUTH_ISSUER?.trim();
-    const clientId = process.env.SUI_MCP_OAUTH_CLIENT_ID?.trim();
-    const clientSecret = process.env.SUI_MCP_OAUTH_CLIENT_SECRET;
-    if (!issuer || !clientId || !clientSecret) {
-      throw new Error("远程 OAuth Token Exchange 未配置；需要设置 SUI_MCP_OAUTH_ISSUER、SUI_MCP_OAUTH_CLIENT_ID 和 SUI_MCP_OAUTH_CLIENT_SECRET。");
+    const oauth = this.#oauthConfig;
+    if (!oauth?.issuer || !oauth.clientId || !oauth.clientSecret) {
+      throw new Error("远程 OAuth 配置尚未从总控同步；本次操作未执行。");
     }
+    const issuer = oauth.issuer.trim();
+    const clientId = oauth.clientId.trim();
+    const clientSecret = oauth.clientSecret;
     const key = createHash("sha256").update(issuer).update("\0").update(subjectToken).digest("hex");
     const cached = this.#delegatedTokens.get(key);
     if (cached && cached.expiresAt > Date.now() + 30_000) return cached.accessToken;
