@@ -64,7 +64,7 @@ bash scripts/deploy.sh install
 
 如果 UST 与 Sui MCP 安装在同一个目录（分别在该目录执行两个项目的安装命令），MCP 启动器会先切换到安装根目录，并自动检查当前目录中的 `ust`（Linux/macOS）或 `ust.exe`（Windows），无需额外设置路径。
 
-如果 UST 安装在其他位置，再在 `masters.json` 的 `runtime.ust.binaryPath` 中填写 UST 可执行文件的绝对路径。
+如果 UST 安装在其他位置，在 `masters.json` 的 `runtime.ust` 中同时填写两个绝对路径：`binaryPath` 指向 UST 可执行文件，`configPath` 指向 UST 的 `ust.yaml`。例如 Linux 可分别填写 `/opt/ust/ust` 和 `/opt/ust/ust.yaml`。
 ## 4. 配置 Master
 
 编辑安装时创建的 `masters.json`。至少需要设置：
