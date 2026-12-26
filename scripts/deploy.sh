@@ -4,7 +4,7 @@ set -Eeuo pipefail
 APP_NAME="sui-mcp"
 NODE_MAJOR="${SUI_MCP_NODE_MAJOR:-26}"
 MIN_NODE_MAJOR=24
-INSTALL_ROOT="${SUI_MCP_HOME:-$PWD}"
+INSTALL_ROOT="${SUI_MCP_HOME:-$PWD/sui-mcp}"
 mkdir -p "$INSTALL_ROOT"
 INSTALL_ROOT="$(cd "$INSTALL_ROOT" && pwd)"
 APP_DIR="$INSTALL_ROOT/app"
@@ -207,7 +207,7 @@ print_config() {
 usage() {
   cat <<EOF
 用法：$0 <install|update|uninstall|print-config> [--purge-config]
-  install        安装依赖、编译并安装到当前命令目录
+  install        安装依赖、编译并安装到当前命令目录下的 sui-mcp/ 子目录
   update         从当前 Git 分支快进更新，再重新安装
   uninstall      删除程序和运行时，保留配置与凭证
   print-config   输出 AI 客户端 STDIO 配置
