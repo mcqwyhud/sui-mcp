@@ -12,12 +12,8 @@ HTTP 模式使用官方 MCP SDK v2 的 `@modelcontextprotocol/express`、`@model
 
 | 变量 | 说明 |
 |---|---|
-| `SUI_MCP_OAUTH_ISSUER` | Master OIDC/OAuth Issuer，需与 Master 配置一致 |
-| `SUI_MCP_OAUTH_CLIENT_ID` | Master 预注册的 SUI MCP Token Exchange 客户端 ID |
-| `SUI_MCP_OAUTH_CLIENT_SECRET` | 对应客户端密钥；只放在 SUI MCP 服务端 |
-| `SUI_MCP_RESOURCE_URL` | 本 MCP 资源完整 URL，例如 `https://mcp.example.com/mcp` |
-| `SUI_MCP_OAUTH_MASTER_ID` | 此 HTTP 端点绑定的 Master registry ID |
-| `SUI_MCP_UST_MASTER_ID` | UST 权限校验使用的 Master ID；远程 OAuth 下必须与 OAuth Master ID 相同 |
+| `SUI_MCP_OAUTH_MASTER_ID` | （可选）此 HTTP 端点绑定的 Master registry ID；仅启用一个 Master 时自动选择 |
+| `SUI_MCP_UST_MASTER_ID` | （可选）UST 权限校验使用的 Master ID；仅启用一个 Master 时自动选择 |
 | `SUI_MCP_HTTP_HOST` | 监听地址，默认 `127.0.0.1` |
 | `SUI_MCP_HTTP_PORT` | 监听端口，默认 `3000` |
 | `SUI_MCP_HTTP_ALLOWED_HOSTS` | 非回环监听必须配置的逗号分隔 Host allowlist |
