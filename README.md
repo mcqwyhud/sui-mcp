@@ -194,7 +194,7 @@ sui-mcp doctor --json
 sui-mcp credentials set primary
 ```
 
-`--config <path>` 可指定配置文件路径。 `SUI_MCP_CONFIG` 仅作为旧部署方式的配置路径兼容入口；部署脚本已改为通过命令行参数传入路径。 `config set` 会先校验新配置再替换原文件；修改运行配置后需要重启 MCP 进程生效。
+`--config <path>` 可显式指定配置文件路径；未指定时使用操作系统对应的标准用户配置目录。MCP 不读取 `SUI_MCP_CONFIG`，部署脚本也不提供该旧入口。 `config set` 会先校验新配置再替换原文件；修改运行配置后需要重启 MCP 进程生效。
 
 ## UST 通用服务工具
 
