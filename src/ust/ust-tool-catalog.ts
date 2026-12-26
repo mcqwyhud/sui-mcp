@@ -517,10 +517,10 @@ export class UstToolCatalog {
         if (!isRecord(selected) || !Array.isArray(selected.fields)) {
           throw new UstCliError("指定供应商认证档案不存在或未定义字段。");
         }
-        const requiredFields = selected.fields
+        const fieldDefinitions = selected.fields
           .filter((field): field is JsonObject => isRecord(field) && typeof field.name === "string")
-          .map((field) => field.name as string);
-        if (requiredFields.length === 0) throw new UstCliError("该认证档案没有可配置的凭据字段。");
+          .map((field) => ({ name: field.name as string, configured: field.configured === true }));
+        if (fieldDefinitions.length === 0) throw new UstCliError("该认证档案没有可配置的凭据字段。");
 
         const fieldTitles: Record<string, string> = {
           token: "API Token",
@@ -532,17 +532,21 @@ export class UstToolCatalog {
           headers: "认证请求头"
         };
         const shape: Record<string, z.ZodType> = Object.create(null) as Record<string, z.ZodType>;
-        for (const field of requiredFields) {
-          if (field === "headers") {
-            shape.headers_json = z.string().min(2).meta({
+        for (const field of fieldDefinitions) {
+          if (field.name === "headers") {
+            const headerSchema = z.string().min(2).meta({
               title: "认证请求头 JSON",
               description: "输入 JSON 对象，例如 {\"Userid\":\"...\",\"Token\":\"...\"}。值仅用于本次本地配置写入。"
             });
+            shape.headers_json = field.configured ? headerSchema.optional() : headerSchema;
           } else {
-            shape[field] = z.string().min(1).meta({
-              title: fieldTitles[field] ?? field,
-              description: "敏感配置值，仅用于本次本地配置写入。"
+            const valueSchema = z.string().min(1).meta({
+              title: fieldTitles[field.name] ?? field.name,
+              description: field.configured
+                ? "已配置；留空表示保留现有值。需要更换时再填写新值。"
+                : "必填敏感配置值，仅用于本次本地配置写入。"
             });
+            shape[field.name] = field.configured ? valueSchema.optional() : valueSchema;
           }
         }
         shape.api_base_url = z.string().url().optional().meta({
