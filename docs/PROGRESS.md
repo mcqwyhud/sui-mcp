@@ -141,7 +141,7 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [x] 注册供应商/能力发现、通用采购/采购状态、资源查询、续费/续费状态、释放/释放状态及任意供应商只读工作流调用工具。
 - [x] 采购、续费、释放请求不按 VPS/域名/住宅 IP 写死字段，完整 JSON 请求交由 UST Tool Handler 校验。
 - [x] 保留 UST 专用写操作入口；`provider.call` 仅用于 UST 配置中标记为 read 的工作流。
-- [x] MCP 通过 `UST_BIN` 选择 CLI；继承 `UST_CONFIG_DIR` 和 `UST_DB_PATH`，不复制供应商凭证。
+- [x] MCP 通过 `runtime.ust.binaryPath` 配置 UST CLI；继承 UST 自己的 `UST_CONFIG_DIR` 和 `UST_DB_PATH`，不复制供应商凭证。
 - [x] 子进程执行禁用 Shell，设置 120 秒超时、1 MiB 输入和 8 MiB 输出上限；超时错误提示写操作结果可能未知。
 - [ ] 尚未执行 TypeScript 检查、构建或测试；按仓库开发约定，等待用户明确授权。
 - [ ] 尚未在安装 UST CLI 和真实供应商配置的环境执行 MCP 联调；尚未验证所有 UST 操作的实际输入输出。
