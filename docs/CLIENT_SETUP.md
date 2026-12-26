@@ -35,7 +35,7 @@ Sui MCP 使用官方 MCP TypeScript SDK，通过 **STDIO** 与 AI 客户端通�
 bash scripts/deploy.sh install
 ```
 
-默认安装目录就是执行安装命令时的当前目录（可用 `SUI_MCP_HOME` 显式覆盖）：
+默认安装目录是执行安装命令时的当前目录下的 `sui-mcp/`（可用 `SUI_MCP_HOME` 显式覆盖）：
 
 - 程序：`./app`
 - Node.js 运行时（仅在本机没有合适 LTS 时安装）：`./runtime`
