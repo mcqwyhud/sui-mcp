@@ -226,14 +226,13 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 ### 能否只给 AI 客户端一个 Master URL？
 
-不能。Master URL 是 MCP 访问的后端地址，不是 MCP Server 的连接地址。STDIO 模式还需要本机启动命令和配置路径。当前版本不提供远程 HTTP MCP URL。
+不能。Master URL 是 MCP 访问的后端地址，不是 MCP Server 的连接地址。STDIO 模式需要本机启动命令和配置路径；远程客户端则连接部署好的 Streamable HTTP MCP Resource URL，并按 Master OIDC 流程完成授权。
 
 ## 10. 支持边界
 
-- 支持标准 MCP STDIO 客户端；具体客户端版本是否正确实现 MCP 能力，仍以该客户端的兼容性为准。
+- 支持标准 MCP STDIO，以及基于 OAuth 的 Streamable HTTP 远程传输；远程 HTTP 必须按部署文档配置总控、MCP Resource URL、HTTPS 反向代理和 Host allowlist。
 - Sui MCP 不绑定任何一家 AI 厂商，不需要为每个客户端开发单独的业务 API。
-- 客户端配置文件路径、UI、导入格式和重载行为属于客户端自身差异。
-- 当前不支持远程 Streamable HTTP；未来若增加，将另行设计认证、TLS、Origin/Host 校验和速率限制。
+- 客户端配置文件路径、UI、导入格式和重载行为属于客户端自身差异；是否支持远程 OAuth MCP 需按客户端官方能力确认。
 
 ## 11. 主流 AI 客户端兼容性清单
 
@@ -241,10 +240,10 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 状态定义：
 
-- **协议可接入**：客户端官方文档明确提供本地 MCP / STDIO Server 配置能力，原则上可启动 Sui MCP。
-- **待实测**：尚未在该客户端验证 Sui MCP 启动、工具发现、工具调用和确认交互。
+- **协议可接入**：客户端官方文档明确提供本地 STDIO 或远程 Streamable HTTP MCP 能力，原则上可连接对应传输。
+- **待实测**：尚未在该客户端验证 Sui MCP 的 OAuth、工具发现、工具调用和确认交互。
 - **配置需适配**：客户端配置结构与通用 `mcpServers` 示例不同，需要按客户端格式转换。
-- **不支持当前传输**：客户端入口仅支持远程 HTTP，或无法启动本地 STDIO；不能直接连接当前版本。
+- **不支持当前传输**：客户端不支持本地 STDIO，也不支持远程 Streamable HTTP。
 
 | AI 客户端 | MCP STDIO | 配置方式/入口 | Sui MCP 实测 |
 | --- | --- | --- | --- |
@@ -276,12 +275,12 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 ### 兼容性注意事项
 
-1. 本项目当前是本地 STDIO Server。客户端必须在运行环境中能够启动 `command` 指定的本机进程，并具备 Node.js 24+ 和 Git（使用 GitHub 直接启动方式时）；仓库公开后，无需私有 GitHub 仓库访问凭证。
+1. STDIO 模式是本地 Server。客户端必须在运行环境中能够启动 `command` 指定的本机进程，并具备 Node.js 24+ 和 Git（使用 GitHub 直接启动方式时）；远程 HTTP 模式则连接部署好的 HTTPS MCP 地址，不需要客户端安装 Node.js。
 2. GitHub 直接启动是通用的本机命令启动方式，不是所有客户端都提供的原生“输入仓库地址即可安装”功能。只有客户端支持配置本地 STDIO 命令时，才能使用该方式；VS Code 安装链接属于单独的客户端入口。
 3. 各客户端的配置根字段并不统一。不要把 `mcpServers` 示例直接复制到使用 `servers`、`context_servers`、YAML 或 TOML 的客户端配置中。
 4. Sui MCP 的高风险写操作使用 MCP elicitation/input-required 确认。客户端若不支持相应确认交互，写操作应按失败关闭处理；只读工具是否可用不受此限制。需要逐客户端实测确认弹窗/拒绝/取消行为。
 5. Master OpenAPI 工具目录可动态刷新，但客户端是否即时更新工具列表取决于它对 MCP `tools/list_changed` 的处理；不支持自动更新时，需要重连 MCP Server。
-6. ChatGPT 网页版自定义 MCP Server 当前采用远程 HTTPS / Secure MCP Tunnel 接入方式，不等同于本地 STDIO。由于本项目尚未提供 Streamable HTTP 入口，不能将 ChatGPT 网页版列为当前版本可直接接入的客户端。OpenAI Agents API 的 STDIO 能力属于开发者 API 运行环境，不代表 ChatGPT 用户界面支持本地命令配置。
+6. ChatGPT 网页版自定义 MCP Server 采用远程 HTTPS 接入方式，可评估连接 Sui MCP 的 Streamable HTTP 端点；但仍需按 ChatGPT 当前支持的 OAuth、MCP 传输及账户计划要求配置，并完成真实端到端验收。OpenAI Agents API 的 STDIO 能力属于开发者 API 运行环境，不代表 ChatGPT 网页版支持本地命令配置。
 
 ### 实测验收记录
 
