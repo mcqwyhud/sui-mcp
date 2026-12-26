@@ -174,9 +174,9 @@ function Install-App {
         Push-Location $StageDir
         try {
             if (Test-Path (Join-Path $StageDir "package-lock.json")) {
-                & $Npm ci --omit=dev --no-audit --no-fund
+                & $Npm ci --omit=dev --ignore-scripts --no-audit --no-fund
             } else {
-                & $Npm install --omit=dev --no-audit --no-fund
+                & $Npm install --omit=dev --ignore-scripts --no-audit --no-fund
             }
             if ($LASTEXITCODE -ne 0) { Stop-WithError "生产依赖安装失败，退出码：$LASTEXITCODE" }
         } finally {
