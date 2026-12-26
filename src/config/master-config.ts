@@ -44,18 +44,18 @@ const RuntimeConfigSchema = z.object({
     host: z.string().trim().min(1).default("127.0.0.1"),
     port: z.number().int().min(1).max(65535).default(3000),
     allowedHosts: z.array(z.string().trim().min(1)).default([])
-  }).strict().default({}),
+  }).strict().default({ host: "127.0.0.1", port: 3000, allowedHosts: [] }),
   ust: z.object({ binaryPath: z.string().trim().min(1).optional() }).strict().default({})
 }).strict();
 
 const MasterRegistryConfigSchema = z.object({
   schemaVersion: z.literal(1),
   masters: z.array(MasterConfigSchema).max(100),
-  runtime: RuntimeConfigSchema.default({})
+  runtime: RuntimeConfigSchema.default({ transport: "stdio", http: { host: "127.0.0.1", port: 3000, allowedHosts: [] }, ust: {} })
 }).strict();
 
 export type MasterConfig = Readonly<z.infer<typeof MasterConfigSchema>>;
-export type RuntimeConfig = Readonly<z.infer<typeof RuntimeConfigSchema>>;
+export type RuntimeConfig = Readonly<{ transport: "stdio" | "http" | "both"; oauthMasterId?: string; ustMasterId?: string; http: Readonly<{ host: string; port: number; allowedHosts: readonly string[] }>; ust: Readonly<{ binaryPath?: string }> }>;
 export type MasterRegistryConfig = Readonly<{
   schemaVersion: 1;
   masters: readonly MasterConfig[];
@@ -78,10 +78,10 @@ export function getDefaultConfigPath(explicitPath?: string): string {
 export function createDefaultConfig(): MasterRegistryConfig {
   return Object.freeze({
     schemaVersion: 1,
-    masters: Object.freeze([]),
+    masters: Object.freeze([]) as readonly MasterConfig[],
     runtime: Object.freeze({
       transport: "stdio" as const,
-      http: Object.freeze({ host: "127.0.0.1", port: 3000, allowedHosts: Object.freeze([]) }),
+      http: Object.freeze({ host: "127.0.0.1", port: 3000, allowedHosts: Object.freeze([]) as readonly string[] }),
       ust: Object.freeze({})
     })
   });
