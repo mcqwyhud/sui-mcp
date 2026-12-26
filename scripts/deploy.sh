@@ -103,6 +103,19 @@ latest_release() {
     || fail "GitHub 未返回有效 Release 版本。"
 }
 
+install_ust() {
+  local ust_install_script
+  UST_INSTALL_DIR="$(dirname "$INSTALL_ROOT")/ust"
+  ust_install_script="$temp/ust-install.sh"
+  log "下载并更新 UST，安装目录：$UST_INSTALL_DIR"
+  curl -fsSL "https://raw.githubusercontent.com/mcqwyhud/unified-service-tool/main/install.sh" -o "$ust_install_script" \
+    || fail "无法下载 UST 安装脚本。"
+  INSTALL_DIR="$UST_INSTALL_DIR" sh "$ust_install_script" \
+    || fail "UST 安装或更新失败。"
+  [[ -x "$UST_INSTALL_DIR/ust" ]] || fail "UST 更新后未找到可执行文件。"
+  log "UST 程序已更新；现有 ust.yaml、config 和 data 保留。"
+}
+
 install_app() {
   require_linux
   ensure_node
@@ -176,6 +189,7 @@ install_app() {
       log "警告：新版已部署成功，但旧版本备份无法清理，保留在：$backup"
     fi
   fi
+  install_ust
   log "安装完成：$COMMAND_PATH（$tag）"
   log "配置和凭证保存在：$CONFIG_FILE"
   log "然后在本机终端执行：$COMMAND_PATH credentials set <master-id>"
