@@ -55,7 +55,8 @@ export async function runManagementCommand(args: readonly string[], configPath: 
       transport: config.runtime.transport,
       enabledMasters: config.masters.filter((item) => item.enabled).map(({ id, name, baseUrl }) => ({ id, name, baseUrl })),
       http: config.runtime.http,
-      ustBinaryConfigured: Boolean(config.runtime.ust.binaryPath)
+      ustBinaryConfigured: Boolean(config.runtime.ust.binaryPath),
+      ustConfigPathConfigured: Boolean(config.runtime.ust.configPath)
     }, json);
     return true;
   }
