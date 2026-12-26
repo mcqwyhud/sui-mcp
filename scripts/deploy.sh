@@ -81,8 +81,7 @@ write_launcher() {
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export PATH="$node_bin_dir:\$PATH"
-export SUI_MCP_CONFIG="$CONFIG_FILE"
-exec node "$APP_DIR/dist/index.js" "\$@"
+exec node "$APP_DIR/dist/index.js" --config "$CONFIG_FILE" "\$@"
 EOF
   then
     rm -f "$temp_launcher"
