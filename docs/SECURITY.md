@@ -94,14 +94,14 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 
 ## 10. UST 子进程边界
 
-- UST CLI 路径默认使用 PATH 中的 `ust`，可通过可信本机环境变量 `UST_BIN` 指定；MCP Tool 参数不能指定可执行文件路径、工作目录、环境变量或 Shell 命令。
+- UST CLI 路径默认使用 PATH 中的 `ust`，可通过 MCP 配置文件 `runtime.ust.binaryPath` 指定；MCP Tool 参数不能指定可执行文件路径、工作目录、环境变量或 Shell 命令。
 - 使用 Node.js `spawn` 并固定参数数组，`shell: false`；请求 JSON 通过标准输入传递，不拼接命令字符串或临时文件路径。
 - UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
 - UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
 - UST 的远程调用权限由 SUI MCP 在启动 UST CLI 之前向选定的 Master 调用 `POST /api/auth/check-permission` 校验；每次工具调用都重新检查，不缓存授权结论。认证失败、权限拒绝、网络错误或接口响应异常时，MCP 不得启动 UST。
 - 权限编码采用 `ust:<tool-id>`。Master 启动时会自动注册这些权限，并按现有机制同步给超级管理员；必须在 Master 权限管理中将需要的权限显式分配给专用 AI 管理员账号。未分配时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
 - UST 权限码包括：`ust:status`、`ust:providers.list`、`ust:capabilities.list`、`ust:purchase`、`ust:purchase.get`、`ust:resource.get`、`ust:resource.renew`、`ust:resource.renew.get`、`ust:resource.release`、`ust:resource.release.get`、`ust:provider.call`、`ust:provider.execute`。`sui-master` 的 `feature/ai-integration-foundation` 分支已加入 `ust:provider.execute` 的显式初始化注册；部署包含该修改的版本并完成启动权限初始化后，该权限会出现在总控权限管理中。MCP 按 Manifest 工具 ID 映射权限；`resource.renew.batch` 复用 `ust:resource.renew`。管理员仍须单独给 AI 专用管理员分配 `ust:provider.execute`，否则总控继续拒绝。不得把 `ust:provider.call` 只读权限借给写操作。MCP 不自动授予权限。
-- `SUI_MCP_UST_MASTER_ID` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须显式设置，禁止猜测。
+- 配置文件 `runtime.ustMasterId` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须在配置文件中显式指定，禁止猜测。
 - UST 本身不验证 Master 管理员身份或角色，也不接收调用方自报的权限字段。UST 继续负责参数校验、业务规则、幂等和实际执行；SSH 用户直接执行本机 UST CLI 时仍按本机 SSH 访问边界视为管理员。
 - MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
 - MCP 启动时通过 `ust tools list` 读取 UST Manifest 并动态注册工具；Manifest 只负责发现和描述，不构成授权。Schema 无法安全表达时发现失败关闭，不降级为宽松输入。
