@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { acceptedContent, inputRequired, inputResponse } from "@modelcontextprotocol/server";
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
@@ -215,17 +217,24 @@ export function parseUstManifest(value: unknown): UstManifest {
   return Object.freeze({ schemaVersion: 1, tools: Object.freeze(tools) });
 }
 
+export function resolveUstCommand(configuredCommand?: string, workingDirectory = process.cwd(), platform = process.platform): string {
+  const configured = configuredCommand?.trim();
+  if (configured) return configured;
+  const localBinary = resolve(workingDirectory, platform === "win32" ? "ust.exe" : "ust");
+  return existsSync(localBinary) ? localBinary : "ust";
+}
+
 export class UstCliClient {
   readonly #command: string;
   readonly #timeoutMs: number;
   readonly #authorize: PermissionAuthorizer;
 
   constructor(
-    command = "ust",
+    command?: string,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     authorize: PermissionAuthorizer = async () => false
   ) {
-    this.#command = command;
+    this.#command = resolveUstCommand(command);
     this.#timeoutMs = timeoutMs;
     this.#authorize = authorize;
   }
