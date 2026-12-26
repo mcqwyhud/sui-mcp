@@ -20,6 +20,8 @@ test("init creates a private config with default runtime values", async () => {
     assert.equal(config.runtime.http.host, "127.0.0.1");
     assert.equal(config.runtime.http.port, 3000);
     assert.deepEqual(config.masters, []);
+    await runManagementCommand(["config", "set", "runtime.ust.configPath", path.join(directory, "ust.yaml")], configPath);
+    assert.equal((await loadMasterRegistryConfig(configPath)).runtime.ust.configPath, path.join(directory, "ust.yaml"));
     if (process.platform !== "win32") {
       assert.equal((await stat(configPath)).mode & 0o077, 0);
     }
