@@ -59,7 +59,7 @@ function Get-Architecture {
     if ($env:PROCESSOR_ARCHITEW6432 -eq "AMD64" -or $env:PROCESSOR_ARCHITECTURE -eq "AMD64") {
         return "x64"
     }
-    Stop-WithError "暂不支持此 Windows CPU 架构；当前支持 x64，ARM64 需 Node.js 官方发行包可用。"
+    Stop-WithError "暂不支持此 Windows CPU 架构；当前正式支持 Windows x64。"
 }
 
 function Ensure-Node {
