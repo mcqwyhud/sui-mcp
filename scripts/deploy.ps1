@@ -246,10 +246,7 @@ function Print-ClientConfig {
         mcpServers = @{
             "sui-mcp" = @{
                 command = $CommandPath
-                args = @()
-                env = @{
-                    SUI_MCP_CONFIG = $ConfigFile
-                }
+                args = @("--config", $ConfigFile)
             }
         }
     }
