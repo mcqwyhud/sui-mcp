@@ -79,7 +79,7 @@ bash scripts/deploy.sh print-config
 
 Linux 和 Windows 脚本均默认安装到当前用户目录；系统没有满足要求的 Node.js LTS 时，会从 Node.js 官方发行源下载并校验 SHA-256。Windows 首期目标为 x64；ARM64 脚本路径已纳入，但需在真实 ARM64 Windows 设备上验证后再标记为正式支持。
 
-STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上以 `SUI_MCP_TRANSPORT=http` 部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
+STDIO MCP 进程由 AI 客户端启动，因此 STDIO 部署脚本必须运行在 AI 客户端能够启动该进程的主机上。若要提供远程 MCP 连接，应在 VPS 上以 `在配置文件 `runtime.transport` 中设置为 `http`` 部署 Streamable HTTP 服务，并按远程 OAuth 文档配置 HTTPS 反向代理和 Host allowlist。
 
 ## Master 连接配置
 
@@ -179,6 +179,23 @@ npx --yes --allow-git=all github:mcqwyhud/sui-mcp credentials set <master-id>
 
 客户端如果不支持 VS Code 安装链接，仍可使用上面的通用 STDIO 配置。该方式仅提供本地 STDIO 连接；远程 HTTP MCP 需单独部署服务，也不代表所有客户端都能自动修改自己的配置文件。
 
+## MCP CLI 与统一配置
+
+MCP 运行配置统一保存在 `masters.json` 的 `runtime` 节点中，配置文件是唯一权威来源；传输模式、HTTP 监听参数、OAuth/UST Master 绑定和 UST 可执行文件路径均不再从 MCP 环境变量读取。
+
+```bash
+sui-mcp --help
+sui-mcp init
+sui-mcp config show --json
+sui-mcp config set runtime.transport http
+sui-mcp config set runtime.http.port 3000
+sui-mcp info --json
+sui-mcp doctor --json
+sui-mcp credentials set primary
+```
+
+`--config <path>` 可指定配置文件路径。 `SUI_MCP_CONFIG` 仅作为旧部署方式的配置路径兼容入口；部署脚本已改为通过命令行参数传入路径。 `config set` 会先校验新配置再替换原文件。
+
 ## UST 通用服务工具
 
 Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST CLI 子进程调用协议无关 Tool Handler，不连接 Sui Master 代理接口，也不启动 UST HTTP 服务或常驻进程。
@@ -186,8 +203,8 @@ Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST 
 设置 UST 可执行文件路径（可选）：
 
 - 默认从当前进程 PATH 查找 `ust`。
-- 如需指定路径，可设置环境变量 `UST_BIN`。
-- UST 自己通过 `UST_CONFIG_DIR`、`UST_DB_PATH` 管理配置、供应商凭证和幂等数据库；Sui MCP 原样继承这些环境变量，不复制或保存 UST 密钥。
+- 如需指定路径，在配置文件 `runtime.ust.binaryPath` 中填写。
+- UST 自己通过 `UST_CONFIG_DIR`、`UST_DB_PATH` 管理配置、供应商凭证和幂等数据库；这些仍属于 UST 自身配置，不由 MCP 复制或保存。
 
 MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
 
