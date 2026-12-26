@@ -216,3 +216,8 @@ UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的�
 - Skill 与 MCP 工具是互补关系：工具负责实际执行，Skill 负责指导 AI 正确发现和组合现有工具。执行能力始终以当前 MCP 工具列表、实时 Schema、UST 配置和 Master 权限为准。
 
 Skill 文件采用通用 `SKILL.md` 格式，不包含客户端专有配置。不同客户端的安装路径和自动发现机制可能不同，请遵循对应客户端文档。
+
+
+## Remote HTTP OAuth
+
+SUI MCP keeps STDIO as the default transport and can additionally run the official v2 Streamable HTTP resource-server adapter. Configure OAuth issuer, resource URL, token-exchange client and Host allowlist as documented in [Remote HTTP OAuth](docs/REMOTE_HTTP_OAUTH.md). The MCP service never accepts a caller-supplied admin ID and never falls back to its process credential for remote business calls.
