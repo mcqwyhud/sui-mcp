@@ -1,4 +1,4 @@
-﻿param(
+param(
     [ValidateSet("install", "update", "uninstall", "print-config")]
     [string]$Action = "install",
     [switch]$PurgeConfig
