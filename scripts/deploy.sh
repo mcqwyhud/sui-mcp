@@ -110,7 +110,7 @@ install_app() {
 
   local temp tag asset archive checksums expected
   temp="$(mktemp -d)"
-  trap 'rm -rf "$temp"' RETURN
+  trap 'rm -rf "$temp"' EXIT
   tag="$(latest_release "$temp/release.json")"
   asset="sui-mcp-$tag-linux-$ARCH.tar.gz"
   archive="$temp/$asset"
@@ -181,6 +181,8 @@ install_app() {
   log "然后在本机终端执行：$COMMAND_PATH credentials set <master-id>"
   log "AI 客户端 STDIO 配置："
   print_config
+  trap - EXIT
+  rm -rf "$temp"
 }
 
 uninstall_app() {
