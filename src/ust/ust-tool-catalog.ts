@@ -13,7 +13,7 @@ const MAX_SCHEMA_DEPTH = 64;
 
 type PermissionAuthorizer = (permissionCode: string, subjectToken?: string) => Promise<boolean>;
 type JsonObject = Record<string, unknown>;
-export type UstEffect = "read" | "write" | "destructive";
+export type UstEffect = "read" | "write" | "destructive" | "admin";
 export type UstManifestTool = Readonly<{
   id: string;
   description: string;
@@ -199,7 +199,7 @@ export function parseUstManifest(value: unknown): UstManifest {
       || item.id.length > 64
       || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(item.id)
       || typeof item.description !== "string" || !item.description.trim()
-      || !["read", "write", "destructive"].includes(String(item.effect))
+      || !["read", "write", "destructive", "admin"].includes(String(item.effect))
       || !isRecord(item.inputSchema) || item.inputSchema.type !== "object") {
       throw new UstCliError("UST Manifest 中存在无效工具定义。");
     }
@@ -255,17 +255,17 @@ export class UstCliClient {
   }
 
   async version(subjectToken?: string): Promise<string> {
-    await this.#requirePermission("ust:status", subjectToken);
+    await this.#requirePermission("ust:read", subjectToken);
     return (await this.#run(["version"])).trim();
   }
 
   async listProviders(subjectToken?: string): Promise<unknown> {
-    await this.#requirePermission("ust:providers.list", subjectToken);
+    await this.#requirePermission("ust:read", subjectToken);
     return this.#json(["providers", "list"]);
   }
 
   async listCapabilities(subjectToken?: string): Promise<unknown> {
-    await this.#requirePermission("ust:capabilities.list", subjectToken);
+    await this.#requirePermission("ust:read", subjectToken);
     return this.#json(["capabilities", "list"]);
   }
 
@@ -281,7 +281,9 @@ export class UstCliClient {
   }
 
   async authorize(toolId: string, subjectToken?: string): Promise<void> {
-    await this.#requirePermission(ustPermissionCodeForTool(toolId), subjectToken);
+    const tool = this.#manifest?.tools.find((item) => item.id === toolId);
+    if (!tool) throw new UstCliError("UST 工具未在当前 Manifest 中注册：" + toolId);
+    await this.#requirePermission(ustPermissionCodeForTool(toolId, tool.effect), subjectToken);
   }
 
   async call(toolId: string, input: unknown, subjectToken?: string): Promise<unknown> {
@@ -418,10 +420,20 @@ function mcpToolName(toolId: string): string {
   return "ust_" + toolId.replace(/[^A-Za-z0-9_]/g, "_");
 }
 
-/** Permission codes are defined by Sui Master, never inferred from effect. */
-export function ustPermissionCodeForTool(toolId: string): string {
-  if (toolId === "resource.renew.batch") return "ust:resource.renew";
-  return "ust:" + toolId;
+/** Fixed risk tiers are defined by Sui Master; UST tools are discovered from Manifest. */
+export function ustPermissionCodeForEffect(effect: UstEffect): string {
+  switch (effect) {
+    case "read": return "ust:read";
+    case "write": return "ust:write";
+    case "destructive": return "ust:destructive";
+    case "admin": return "ust:admin";
+    default: throw new UstCliError("UST Manifest effect 未知；拒绝执行。");
+  }
+}
+
+export function ustPermissionCodeForTool(toolId: string, effect?: UstEffect): string {
+  if (!effect) throw new UstCliError("缺少 UST 工具风险等级；拒绝执行：" + toolId);
+  return ustPermissionCodeForEffect(effect);
 }
 
 export class UstToolCatalog {
