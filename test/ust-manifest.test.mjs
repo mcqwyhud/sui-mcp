@@ -79,10 +79,12 @@ test("manifest schema enforces const values and numeric bounds", () => {
   assert.equal(schema.safeParse({ unit: "day", count: 361 }).success, false);
 });
 
-test("maps renewal batch to the existing renewal permission and refuses unmapped writes", () => {
-  assert.equal(ustPermissionCodeForTool("resource.renew.batch"), "ust:resource.renew");
-  assert.equal(ustPermissionCodeForTool("provider.call"), "ust:provider.call");
-  assert.equal(ustPermissionCodeForTool("provider.execute"), "ust:provider.execute");
+test("maps discovered tool effects to the four fixed Master risk tiers", () => {
+  assert.equal(ustPermissionCodeForTool("resource.get", "read"), "ust:read");
+  assert.equal(ustPermissionCodeForTool("resource.renew.batch", "write"), "ust:write");
+  assert.equal(ustPermissionCodeForTool("resource.release", "destructive"), "ust:destructive");
+  assert.equal(ustPermissionCodeForTool("system.configure", "admin"), "ust:admin");
+  assert.throws(() => ustPermissionCodeForTool("unknown"), /缺少 UST 工具风险等级/);
 });
 
 test("preserves minProperties and fails closed on unsupported JSON Schema keywords", () => {
