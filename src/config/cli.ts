@@ -20,7 +20,12 @@ function setPath(target: Record<string, unknown>, dottedPath: string, value: unk
   let current = target;
   for (const part of parts.slice(0, -1)) {
     const next = current[part];
-    if (typeof next !== "object" || next === null || Array.isArray(next)) throw new Error("配置路径不存在或不是对象：" + part);
+    if (next === undefined) {
+      current[part] = {};
+      current = current[part] as Record<string, unknown>;
+      continue;
+    }
+    if (typeof next !== "object" || next === null || Array.isArray(next)) throw new Error("配置路径不是对象：" + part);
     current = next as Record<string, unknown>;
   }
   current[parts[parts.length - 1]!] = value;
