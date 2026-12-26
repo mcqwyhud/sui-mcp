@@ -35,6 +35,11 @@ async function loadRegistry(): Promise<MasterRegistry> {
   }
 }
 
+function oauthBasicAuth(clientId: string, clientSecret: string): string {
+  const formEncode = (value: string) => new URLSearchParams({ value }).toString().slice("value=".length);
+  return "Basic " + Buffer.from(formEncode(clientId) + ":" + formEncode(clientSecret)).toString("base64");
+}
+
 function parseScopes(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
   if (typeof value === "string") return value.split(/\s+/).filter(Boolean);
@@ -73,7 +78,7 @@ async function startHttpServer(createServer: (context?: McpRequestContext) => Mc
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
             Accept: "application/json",
-            Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64")
+            Authorization: oauthBasicAuth(clientId, clientSecret)
           },
           body: form.toString(),
           redirect: "error",

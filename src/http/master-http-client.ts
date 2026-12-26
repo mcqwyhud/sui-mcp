@@ -29,6 +29,11 @@ const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const FORBIDDEN_PATH_SEGMENTS = new Set([".", ".."]);
 type DelegatedToken = Readonly<{ accessToken: string; expiresAt: number }>;
 
+function oauthBasicAuth(clientId: string, clientSecret: string): string {
+  const formEncode = (value: string) => new URLSearchParams({ value }).toString().slice("value=".length);
+  return "Basic " + Buffer.from(formEncode(clientId) + ":" + formEncode(clientSecret)).toString("base64");
+}
+
 export class MasterHttpClient {
   readonly #registry: MasterRegistry;
   readonly #auth: AuthManager;
@@ -102,7 +107,7 @@ export class MasterHttpClient {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
           Accept: "application/json",
-          Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64")
+          Authorization: oauthBasicAuth(clientId, clientSecret)
         },
         body: form.toString(),
         redirect: "error",
