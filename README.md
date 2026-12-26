@@ -228,6 +228,8 @@ MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
 - MCP 启动时读取 Manifest，按 `id`、`description`、`effect` 和 `inputSchema` 动态注册工具，工具名为 `ust_` + 工具 ID（点号转换为下划线）。
 - 新增普通 UST 工具只需更新 UST Handler 与 Manifest，MCP 无需为每个工具增加手写注册代码。
 - `ust_status`、`ust_list_providers`、`ust_list_capabilities` 是 MCP 的本地诊断/目录辅助工具，不属于 UST Manifest。
+
+供应商凭据配置使用独立工具 `ust_configure_provider`，并要求总控授予 `ust:admin`。AI 先从供应商列表读取认证类型和必填字段，再由 MCP 通过客户端 elicitation 表单直接向用户收集密钥；密钥不会作为工具调用参数交给模型。用户提交表单后，MCP 将凭据通过标准输入传给本机 UST，写入 UST 配置目录的 `credentials.yaml`。工具响应只包含已保存字段和状态，不包含密钥值。可选的 `api_base_url` 覆盖也会受供应商 `api.allowed_hosts` 白名单约束。若客户端不支持 MCP elicitation，配置工具会保持失败关闭，不会退回到让模型接收明文密钥的方式。
 - UST 未安装或 Manifest 无效时，MCP 仍可启动 Master 工具，但不会注册不完整的 UST 动态工具。
 
 Manifest 的 `effect` 只决定 MCP 是否请求用户确认，不代表授权。每次工具调用仍由 MCP 使用 AI 专用管理员 JWT 向选定 Master 调用 `/api/auth/check-permission`，并且必须使用 Master 已定义的权限码。`sui-master` 的 `feature/ai-integration-foundation` 分支已新增 `ust:provider.execute` 权限的启动自动注册；部署包含该提交的总控版本并完成首次权限初始化后，该权限会出现在权限管理中。管理员仍须显式将它分配给专用 AI 管理员账号，未分配时默认拒绝。`resource.renew.batch` 复用 Master 已有的 `ust:resource.renew` 续费权限。不会借用只读权限授权写操作。
