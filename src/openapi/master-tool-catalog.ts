@@ -228,7 +228,7 @@ function containsBinarySchema(
   return false;
 }
 
-function ensureJsonResponsesSupported(
+export function ensureJsonResponsesSupported(
   document: OpenApiDocument,
   operation: ScannedOperation
 ): void {
@@ -247,11 +247,23 @@ function ensureJsonResponsesSupported(
     if (!isRecord(response) || response.content === undefined) continue;
     if (!isRecord(response.content)) throw new Error("Response content 结构无效：" + status);
 
-    for (const [mediaType, mediaValue] of Object.entries(response.content)) {
-      if (!/^application\/(?:json|[a-z0-9.+-]+\+json)$/i.test(mediaType)) {
+    for (const [declaredMediaType, mediaValue] of Object.entries(response.content)) {
+      const mediaType = declaredMediaType.trim();
+      if (!isRecord(mediaValue)) throw new Error("Response 媒体类型定义无效：" + mediaType);
+
+      const isJson = /^application\/(?:json|[a-z0-9.+-]+\+json)$/i.test(mediaType);
+      const isWildcard = mediaType === "*/*"
+        || /^[a-z0-9!#$&^_.+-]+\/\*$/i.test(mediaType);
+      if (!isJson && !isWildcard) {
         throw new Error("响应媒体类型暂不支持：" + mediaType);
       }
-      if (!isRecord(mediaValue)) throw new Error("Response 媒体类型定义无效：" + mediaType);
+
+      // OpenAPI wildcard media ranges do not guarantee a JSON wire format.
+      // Require an explicit, non-binary schema before accepting them. At runtime
+      // MasterHttpClient parses according to the actual Content-Type header.
+      if (isWildcard && mediaValue.schema === undefined) {
+        throw new Error("通配响应媒体类型缺少 schema，无法确认响应结构：" + mediaType);
+      }
       if (mediaValue.schema !== undefined && containsBinarySchema(mediaValue.schema, document)) {
         throw new Error("响应 Schema 包含 binary 数据；文件下载/预览不属于 Sui MCP 支持范围");
       }
