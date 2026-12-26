@@ -280,10 +280,8 @@ export class UstCliClient {
     return parseUstManifest(parsed);
   }
 
-  async authorize(toolId: string, subjectToken?: string): Promise<void> {
-    const tool = this.#manifest?.tools.find((item) => item.id === toolId);
-    if (!tool) throw new UstCliError("UST 工具未在当前 Manifest 中注册：" + toolId);
-    await this.#requirePermission(ustPermissionCodeForTool(toolId, tool.effect), subjectToken);
+  async authorize(permissionCode: string, subjectToken?: string): Promise<void> {
+    await this.#requirePermission(permissionCode, subjectToken);
   }
 
   async call(toolId: string, input: unknown, subjectToken?: string): Promise<unknown> {
@@ -498,7 +496,7 @@ export class UstToolCatalog {
       }, async (input, ctx) => {
         try {
           // Check Master permission as the authenticated remote caller before prompting for confirmation.
-          await this.#cli.authorize(tool.id, ctx.http?.authInfo?.token);
+          await this.#cli.authorize(ustPermissionCodeForTool(tool.id, tool.effect), ctx.http?.authInfo?.token);
           if (tool.effect !== "read") {
             const operation = tool.effect === "destructive"
               ? tool.id + "（不可逆/破坏性操作）"
