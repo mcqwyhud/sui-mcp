@@ -118,12 +118,14 @@ function Write-Launcher {
     $NodeDir = Split-Path -Parent $script:NodeExe
     $TempLauncher = Join-Path $BinDir ("sui-mcp.tmp." + [guid]::NewGuid().ToString("N"))
     try {
-        $Launcher = @"
-@echo off
-set "PATH=$NodeDir;%PATH%"
-cd /d "$InstallRoot"
-"$script:NodeExe" "$AppDir\dist\index.js" --config "$ConfigFile" %*
-"@
+        # Build the CMD launcher without a PowerShell here-string so this remains
+        # parseable by Windows PowerShell 5.1 as well as PowerShell 7.
+        $Launcher = @(
+            "@echo off"
+            "set `"PATH=$NodeDir;%PATH%`""
+            "cd /d `"$InstallRoot`""
+            "`"$script:NodeExe`" `"$AppDir\dist\index.js`" --config `"$ConfigFile`" %*"
+        ) -join "`r`n"
         Set-Content -Path $TempLauncher -Value $Launcher -Encoding ASCII
         Move-Item -Path $TempLauncher -Destination $CommandPath -Force
     } finally {
@@ -132,7 +134,6 @@ cd /d "$InstallRoot"
         }
     }
 }
-
 function Install-App {
     if (-not (Test-Path (Join-Path $ScriptRoot "package.json"))) {
         Stop-WithError "请在 sui-mcp 仓库目录中运行 scripts\deploy.ps1。"
