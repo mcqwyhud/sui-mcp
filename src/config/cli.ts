@@ -3,7 +3,9 @@ import path from "node:path";
 import { getDefaultConfigPath, initializeConfigFile, loadMasterRegistryConfig } from "./master-config.js";
 
 function output(value: unknown, json: boolean): void {
-  process.stdout.write(json ? JSON.stringify(value, null, 2) + "\n" : String(value) + "\n");
+  if (typeof value === "string") process.stdout.write(value + "\n");
+  else process.stdout.write(JSON.stringify(value, null, 2) + "\n");
+  void json;
 }
 function parseValue(value: string): unknown {
   if (value === "true") return true;
@@ -27,7 +29,11 @@ function setPath(target: Record<string, unknown>, dottedPath: string, value: unk
 export async function runManagementCommand(args: readonly string[], configPath: string): Promise<boolean> {
   const command = args[0];
   const json = args.includes("--json");
-  if (command === "--help" || command === "-h" || command === "help") {\n    output("sui-mcp <init|start|info|doctor|config|credentials|version>\\n  init                         初始化配置文件（不会覆盖已有文件）\\n  config show [--json]         查看当前配置\\n  config set <key> <value>     修改配置并在写入前校验\\n  info [--json]                查看运行配置摘要\\n  doctor [--json]              检查配置文件和 Master 绑定\\n  credentials set <master-id>  安全录入管理员凭证\\n  --config <path>              指定配置文件路径", false);\n    return true;\n  }\n  if (!command) return false;
+  if (command === "--help" || command === "-h" || command === "help") {
+    output("sui-mcp <init|start|info|doctor|config|credentials|version>\n  init                         初始化配置文件（不会覆盖已有文件）\n  config show [--json]         查看当前配置\n  config set <key> <value>     修改配置并在写入前校验\n  info [--json]                查看运行配置摘要\n  doctor [--json]              检查配置文件和 Master 绑定\n  credentials set <master-id>  安全录入管理员凭证\n  --config <path>              指定配置文件路径", json);
+    return true;
+  }
+  if (!command) return false;
   if (command === "init") {
     await initializeConfigFile(configPath);
     output({ status: "initialized", configPath }, json);
@@ -40,9 +46,7 @@ export async function runManagementCommand(args: readonly string[], configPath: 
   if (command === "info") {
     const config = await loadMasterRegistryConfig(configPath);
     output({
-      name: "sui-mcp",
-      version: "0.3.0",
-      configPath,
+      name: "sui-mcp", version: "0.3.0", configPath,
       transport: config.runtime.transport,
       enabledMasters: config.masters.filter((item) => item.enabled).map(({ id, name, baseUrl }) => ({ id, name, baseUrl })),
       http: config.runtime.http,
@@ -52,15 +56,12 @@ export async function runManagementCommand(args: readonly string[], configPath: 
   }
   if (command === "doctor") {
     const config = await loadMasterRegistryConfig(configPath);
-    const report = {
-      status: "ok",
-      configPath,
-      configValid: true,
+    output({
+      status: "ok", configPath, configValid: true,
       enabledMasterCount: config.masters.filter((item) => item.enabled).length,
       transport: config.runtime.transport,
       warnings: config.masters.some((item) => item.enabled) ? [] : ["尚未启用任何 Master。"]
-    };
-    output(report, json);
+    }, json);
     return true;
   }
   if (command === "config") {
