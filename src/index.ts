@@ -13,6 +13,7 @@ import { createMcpHandler, McpServer, OAuthError, OAuthErrorCode } from "@modelc
 import type { AuthInfo, McpRequestContext, OAuthMetadata } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadMasterRegistryConfig } from "./config/master-config.js";
+import { resolveCliArguments, runManagementCommand } from "./config/cli.js";
 import { MasterRegistry } from "./registry/master-registry.js";
 import { AuthManager } from "./auth/auth-manager.js";
 import { SystemCredentialStore } from "./credentials/keyring-credential-store.js";
@@ -50,7 +51,8 @@ function parseScopes(value: unknown): string[] {
 async function startHttpServer(
   createServer: (context?: McpRequestContext) => McpServer,
   oauthConfig: McpOAuthConfig,
-  masterId: string
+  masterId: string,
+  runtime: import("./config/master-config.js").RuntimeConfig
 ): Promise<void> {
   const issuer = oauthConfig.issuer.trim();
   const clientId = oauthConfig.clientId.trim();
@@ -126,10 +128,9 @@ async function startHttpServer(
     resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(resourceUrl),
     expectedResource: resourceUrl
   });
-  const host = process.env.SUI_MCP_HTTP_HOST?.trim() || "127.0.0.1";
-  const port = Number(process.env.SUI_MCP_HTTP_PORT || "3000");
-  const allowedHosts = (process.env.SUI_MCP_HTTP_ALLOWED_HOSTS || "")
-    .split(",").map(value => value.trim()).filter(Boolean);
+  const host = runtime.http.host;
+  const port = runtime.http.port;
+  const allowedHosts = [...runtime.http.allowedHosts];
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("SUI_MCP_HTTP_PORT 无效。");
   if (host !== "127.0.0.1" && host !== "localhost" && allowedHosts.length === 0) {
     throw new Error("非回环 HTTP 监听必须配置 SUI_MCP_HTTP_ALLOWED_HOSTS，拒绝启动无 Host 限制的服务。");
@@ -150,13 +151,23 @@ async function startHttpServer(
 }
 
 async function main(): Promise<void> {
-  if (await runCredentialCommand(process.argv.slice(2))) return;
-  const registry = await loadRegistry();
+  const cli = resolveCliArguments(process.argv.slice(2));
+  if (await runManagementCommand(cli.args, cli.configPath)) return;
+  if (cli.args[0] === "credentials") {
+    process.env.SUI_MCP_CONFIG = cli.configPath;
+    if (await runCredentialCommand(cli.args)) return;
+  }
+  const config = await loadMasterRegistryConfig(cli.configPath).catch(async (error) => {
+    if (!isMissingFile(error)) throw error;
+    return { schemaVersion: 1 as const, masters: [], runtime: (await import("./config/master-config.js")).createDefaultConfig().runtime };
+  });
+  const registry = new MasterRegistry(config);
+  const runtime = config.runtime;
   const credentials = new SystemCredentialStore();
   const auth = new AuthManager(registry, credentials);
-  const transport = (process.env.SUI_MCP_TRANSPORT || "stdio").trim().toLowerCase();
+  const transport = runtime.transport;
   const enabledMasters = registry.listEnabled();
-  const configuredOAuthMasterId = process.env.SUI_MCP_OAUTH_MASTER_ID?.trim();
+  const configuredOAuthMasterId = runtime.oauthMasterId;
   const oauthMasterId = configuredOAuthMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
   let oauthConfig: McpOAuthConfig | undefined;
   if (transport === "http" || transport === "both") {
@@ -194,7 +205,7 @@ async function main(): Promise<void> {
   }
   const http = new MasterHttpClient(registry, auth, fetch, oauthConfig);
   const masterCatalog = new MasterToolCatalog(registry, http);
-  const configuredUstMasterId = process.env.SUI_MCP_UST_MASTER_ID?.trim();
+  const configuredUstMasterId = runtime.ustMasterId;
   const ustMasterId = configuredUstMasterId || (enabledMasters.length === 1 ? enabledMasters[0]?.id : undefined);
 
   const authorizeUst = async (permissionCode: string, subjectToken?: string): Promise<boolean> => {
@@ -222,7 +233,7 @@ async function main(): Promise<void> {
     return data.permissionCode === permissionCode && data.allowed === true;
   };
 
-  const ustCli = new UstCliClient(undefined, undefined, authorizeUst);
+  const ustCli = new UstCliClient(runtime.ust.binaryPath, undefined, authorizeUst);
   const ustCatalog = new UstToolCatalog(ustCli);
   try {
     await ustCatalog.discover();
@@ -248,10 +259,7 @@ async function main(): Promise<void> {
   }
   if (transport === "http" || transport === "both") {
     if (!oauthConfig || !oauthMasterId) throw new Error("HTTP OAuth 配置同步失败。");
-    await startHttpServer(createServer, oauthConfig, oauthMasterId);
-  }
-  if (transport !== "stdio" && transport !== "http" && transport !== "both") {
-    throw new Error("SUI_MCP_TRANSPORT 仅支持 stdio、http 或 both。");
+    await startHttpServer(createServer, oauthConfig, oauthMasterId, runtime);
   }
 }
 
