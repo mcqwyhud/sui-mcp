@@ -38,7 +38,7 @@ HTTP OAuth 进程绑定单一 Master Issuer / Master ID。多总控环境应为�
 ## 安全部署
 
 - MCP HTTP 服务建议只监听回环地址，由 HTTPS 反向代理转发。
-- 如果监听非回环地址，必须设置 `SUI_MCP_HTTP_ALLOWED_HOSTS`。
+- 如果监听非回环地址，必须设置 `SUI_MCP_HTTP_ALLOWED_HOSTS`。如果服务监听回环地址但由反向代理保留公网 Host 头，也应将公网域名加入 allowlist。
 - 不要把 MCP 服务端客户端密钥发给 AI 客户端；客户端只持有自己的用户访问令牌。
 - 不要把共享 Master 凭据用于远程 HTTP 业务调用。共享凭据仅用于现有 STDIO 配置及服务启动时的 OpenAPI 工具目录读取；远程业务调用必须使用当前请求的委托令牌。
 - MCP 远程工具目录按已验证的 Master ID 过滤；不显示其他 Master 的工具。远程模式禁用进程级凭据刷新工具。
