@@ -69,7 +69,7 @@ async function startHttpServer(
     oauthMetadata = await response.json() as OAuthMetadata;
     if (oauthMetadata.issuer !== issuer.replace(/\/$/, "")) throw new Error("issuer 不匹配");
   } catch {
-    throw new Error("无法读取 Master OAuth Authorization Server Metadata，检查 SUI_MCP_OAUTH_ISSUER。");
+    throw new Error("无法读取总控 OAuth Authorization Server Metadata，请检查总控返回的 OIDC Issuer 和网络连通性。");
   }
 
   const verifier: OAuthTokenVerifier = {
