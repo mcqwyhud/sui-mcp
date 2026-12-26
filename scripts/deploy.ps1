@@ -147,20 +147,65 @@ function Install-Ust {
     $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("sui-mcp-ust-installer-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
     try {
-        $InstallerPath = Join-Path $TempDir "install.ps1"
-        $InstallerUrl = "https://raw.githubusercontent.com/mcqwyhud/unified-service-tool/main/install.ps1"
-        Write-Log "下载并更新 UST，安装目录：$UstInstallDir"
-        Invoke-WebRequest -UseBasicParsing -Uri $InstallerUrl -OutFile $InstallerPath
-        & $InstallerPath -InstallDir $UstInstallDir
-        if (-not (Test-Path (Join-Path $UstInstallDir "ust.exe") -PathType Leaf)) {
-            Stop-WithError "UST 更新后未找到 ust.exe。"
+        $Headers = @{ "User-Agent" = "sui-mcp-installer"; "Accept" = "application/vnd.github+json" }
+        Write-Log "读取 UST 最新 Release。"
+        $Release = Invoke-RestMethod -UseBasicParsing -Headers $Headers -Uri "https://api.github.com/repos/mcqwyhud/unified-service-tool/releases/latest"
+        $Asset = $Release.assets | Where-Object { $_.name -eq "unified-service-tool_windows_amd64.zip" } | Select-Object -First 1
+        if (-not $Asset) {
+            $Asset = $Release.assets | Where-Object { $_.name -eq "unified-cloud-buyer_windows_amd64.zip" } | Select-Object -First 1
+        }
+        if (-not $Asset -or -not $Asset.browser_download_url) {
+            Stop-WithError "UST Release $($Release.tag_name) 缺少 Windows x64 安装包。"
+        }
+
+        $ArchivePath = Join-Path $TempDir $Asset.name
+        Write-Log "下载并更新 UST $($Release.tag_name)，安装目录：$UstInstallDir"
+        Invoke-WebRequest -UseBasicParsing -Uri $Asset.browser_download_url -OutFile $ArchivePath
+        if ($Asset.digest -and $Asset.digest -match "^sha256:([0-9a-fA-F]{64})$") {
+            $ExpectedHash = $Matches[1].ToLowerInvariant()
+            $ActualHash = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($ActualHash -ne $ExpectedHash) { Stop-WithError "UST 安装包 SHA-256 校验失败。" }
+        }
+
+        $ExtractDir = Join-Path $TempDir "extract"
+        Expand-Archive -Path $ArchivePath -DestinationPath $ExtractDir -Force
+        $NewBinary = Join-Path $ExtractDir "ust.exe"
+        $SourceConfig = Join-Path $ExtractDir "config"
+        if (-not (Test-Path $NewBinary -PathType Leaf) -or -not (Test-Path $SourceConfig -PathType Container)) {
+            Stop-WithError "UST 安装包结构不完整，缺少 ust.exe 或 config/。"
+        }
+
+        New-Item -ItemType Directory -Path $UstInstallDir -Force | Out-Null
+        $DestinationBinary = Join-Path $UstInstallDir "ust.exe"
+        $TempBinary = Join-Path $UstInstallDir "ust.exe.new"
+        Copy-Item -LiteralPath $NewBinary -Destination $TempBinary -Force
+        Move-Item -LiteralPath $TempBinary -Destination $DestinationBinary -Force
+
+        $DestinationConfig = Join-Path $UstInstallDir "config"
+        New-Item -ItemType Directory -Path $DestinationConfig -Force | Out-Null
+        Get-ChildItem -LiteralPath $SourceConfig -File -Recurse | ForEach-Object {
+            $RelativePath = $_.FullName.Substring($SourceConfig.Length).TrimStart([char[]]"\\/")
+            $Destination = Join-Path $DestinationConfig $RelativePath
+            $DestinationDirectory = Split-Path -Parent $Destination
+            New-Item -ItemType Directory -Path $DestinationDirectory -Force | Out-Null
+            if (-not (Test-Path -LiteralPath $Destination)) {
+                Copy-Item -LiteralPath $_.FullName -Destination $Destination
+            }
+        }
+
+        $RuntimeConfig = Join-Path $UstInstallDir "ust.yaml"
+        if (-not (Test-Path -LiteralPath $RuntimeConfig -PathType Leaf)) {
+            Push-Location $UstInstallDir
+            try {
+                & $DestinationBinary init
+                if ($LASTEXITCODE -ne 0) { Stop-WithError "UST 配置初始化失败。" }
+            } finally { Pop-Location }
         }
         Write-Log "UST 程序已更新；现有 ust.yaml、config 和 data 保留。"
     } finally {
         if (Test-Path $TempDir) { Remove-Item $TempDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
-
 function Install-App {
     Ensure-Node
     $Arch = Get-Architecture
