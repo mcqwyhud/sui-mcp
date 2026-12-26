@@ -12,8 +12,8 @@ test("checks the exact Master permission before starting UST", async () => {
   await assert.rejects(cli.call("resource.release", {
     provider_id: "provider-a",
     resource_id: "resource-a"
-  }), /总控拒绝或未配置此操作权限/);
-  assert.deepEqual(checked, ["ust:resource.release"]);
+  }, undefined, "destructive"), /总控拒绝或未配置此操作权限/);
+  assert.deepEqual(checked, ["ust:destructive"]);
 });
 
 test("fails closed when the Master permission service is unavailable", async () => {
