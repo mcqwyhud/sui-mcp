@@ -132,8 +132,11 @@ install_app() {
   archive="$temp/$asset"
   checksums="$temp/SHA256SUMS"
   log "下载 GitHub Release $tag（linux-$ARCH）。"
-  curl -fL "$base/$asset" -o "$archive" || fail "Release 中没有 Linux $ARCH 安装包。"
-  curl -fL "$base/SHA256SUMS" -o "$checksums" || fail "无法下载 Release SHA256SUMS。"
+  local asset_id checksum_id
+  asset_id="$("$NODE_BIN" -e 'const r=require(process.argv[1]);const a=r.assets.find(x=>x.name===process.argv[2]);if(!a)process.exit(2);process.stdout.write(String(a.id))' "$temp/release.json" "$asset")" || fail "Release 中没有 Linux $ARCH 安装包。"
+  checksum_id="$("$NODE_BIN" -e 'const r=require(process.argv[1]);const a=r.assets.find(x=>x.name==="SHA256SUMS");if(!a)process.exit(2);process.stdout.write(String(a.id))' "$temp/release.json")" || fail "Release 中没有 SHA256SUMS。"
+  curl -fL -H "Accept: application/octet-stream" -H "User-Agent: sui-mcp-installer" "https://api.github.com/repos/mcqwyhud/sui-mcp/releases/assets/$asset_id" -o "$archive" || fail "无法通过 GitHub API 下载 Linux $ARCH 安装包。"
+  curl -fL -H "Accept: application/octet-stream" -H "User-Agent: sui-mcp-installer" "https://api.github.com/repos/mcqwyhud/sui-mcp/releases/assets/$checksum_id" -o "$checksums" || fail "无法通过 GitHub API 下载 Release SHA256SUMS。"
   expected="$(awk -v file="$asset" '$2 == file {print $1; exit}' "$checksums")"
   [[ -n "$expected" ]] || fail "SHA256SUMS 中没有安装包校验记录。"
   printf '%s  %s\n' "$expected" "$archive" | sha256sum -c - >/dev/null || fail "SUI MCP 安装包 SHA-256 校验失败。"
