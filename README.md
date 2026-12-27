@@ -90,7 +90,7 @@ curl -fsSL https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.sh?ref
 在 PowerShell 中执行：
 
 ```powershell
-irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1 | iex
+$r = irm "https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.ps1?ref=main"; & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($r.content -replace '\s', '')))))
 ```
 
 更新到最新正式版本：
