@@ -97,13 +97,13 @@ OpenAPI 文档只作为元数据和 Schema 输入，不能作为可执行代码�
 - UST CLI 路径默认使用 PATH 中的 `ust`，可通过 MCP 配置文件 `runtime.ust.binaryPath` 指定；MCP Tool 参数不能指定可执行文件路径、工作目录、环境变量或 Shell 命令。
 - 使用 Node.js `spawn` 并固定参数数组，`shell: false`；请求 JSON 通过标准输入传递，不拼接命令字符串或临时文件路径。
 - UST 的供应商凭证、配置目录和幂等数据库由 UST 自己管理。MCP 不读取、复制或记录凭证；仅继承本机运行环境中的 `UST_CONFIG_DIR`、`UST_DB_PATH`。
-- UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出只截取有限长度；执行超时后终止子进程并明确提示写操作结果可能未知。
+- UST CLI 输入限制为 1 MiB，标准输出限制为 8 MiB，错误输出最多保留 16 KiB；错误诊断内容原样传递，不做敏感字段脱敏。执行超时后终止子进程并明确提示写操作结果可能未知。
 - UST 的远程调用权限由 SUI MCP 在启动 UST CLI 之前向选定的 Master 调用 `POST /api/auth/check-permission` 校验；每次工具调用都重新检查，不缓存授权结论。认证失败、权限拒绝、网络错误或接口响应异常时，MCP 不得启动 UST。
-- 权限编码采用 `ust:<tool-id>`。Master 启动时会自动注册这些权限，并按现有机制同步给超级管理员；必须在 Master 权限管理中将需要的权限显式分配给专用 AI 管理员账号。未分配时默认拒绝。状态、供应商/能力目录读取也要求总控管理员会话和对应权限。
-- UST 权限码包括：`ust:status`、`ust:providers.list`、`ust:capabilities.list`、`ust:purchase`、`ust:purchase.get`、`ust:resource.get`、`ust:resource.renew`、`ust:resource.renew.get`、`ust:resource.release`、`ust:resource.release.get`、`ust:provider.call`、`ust:provider.execute`。`sui-master` 的 `feature/ai-integration-foundation` 分支已加入 `ust:provider.execute` 的显式初始化注册；部署包含该修改的版本并完成启动权限初始化后，该权限会出现在总控权限管理中。MCP 按 Manifest 工具 ID 映射权限；`resource.renew.batch` 复用 `ust:resource.renew`。管理员仍须单独给 AI 专用管理员分配 `ust:provider.execute`，否则总控继续拒绝。不得把 `ust:provider.call` 只读权限借给写操作。MCP 不自动授予权限。
+- UST Manifest 的 `effect` 映射为 Master 的通用权限类别：`read` → `ust:read`、`write` → `ust:write`、`destructive` → `ust:destructive`、`admin` → `ust:admin`。每次调用均按当前工具 effect 校验对应权限；Master 未授予时默认拒绝。
+- MCP 不再维护按供应商或业务操作名称划分的 UST 权限清单。`provider.call`、`provider.schema`、`provider.execute`、`provider.destroy` 及组合工作流工具统一按 UST Manifest 的 effect 使用上述四类权限；MCP 不自动授予权限，也不把只读权限借给写操作。
 - 配置文件 `runtime.ustMasterId` 用于明确指定负责 UST 授权的 Master。仅配置一个启用 Master 时可自动选择该实例；存在多个启用实例时必须在配置文件中显式指定，禁止猜测。
 - UST 本身不验证 Master 管理员身份或角色，也不接收调用方自报的权限字段。UST 继续负责参数校验、业务规则、幂等和实际执行；SSH 用户直接执行本机 UST CLI 时仍按本机 SSH 访问边界视为管理员。
-- MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。
+- MCP 的交互式二次确认只代表用户确认意图，不等于 Master 权限授权。UST 错误诊断和写操作确认预览不做敏感字段脱敏，按原始内容保留；确认参数仍受 16 KiB stderr、1 MiB 输入及 8 MiB 输出等既有容量限制。
 - MCP 启动时通过 `ust tools list` 读取 UST Manifest 并动态注册工具；Manifest 只负责发现和描述，不构成授权。Schema 无法安全表达时发现失败关闭，不降级为宽松输入。
-- 采购、续费、释放分别调用 UST 专用 Tool ID，不得经 `provider.call` 绕过 UST 业务层。通用 `provider.call` 只允许 UST 自身接受的只读工作流。
+- 采购、续费、释放及其他供应商业务均由 YAML 声明为普通 operation 或 composed workflow。单次写操作使用 `provider.execute`，写入组合流程使用 `provider.workflow.execute`，破坏性操作使用 `provider.destroy` 或 `provider.workflow.destroy`；只读 `provider.call` / `provider.workflow` 不得执行写入。MCP 不硬编码采购、续费、释放等业务路由。
 - UST 的幂等键和 result_unknown 语义必须由调用方保留；超时后先查询对应状态，不自动重放写操作。
