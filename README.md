@@ -96,13 +96,13 @@ $r = irm "https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.ps1?ref
 更新到最新正式版本：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1))) -Action update
+$r = irm "https://api.github.com/repos/mcqwyhud/sui-mcp/contents/scripts/deploy.ps1?ref=main"; $s = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($r.content -replace '\s', ''))); & ([scriptblock]::Create($s)) -Action update
 ```
 
 输出 AI 客户端配置：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1))) -Action print-config
+$r = irm "https://api.github.com/repos/mcqwyhud/sui-mcp/contents/scripts/deploy.ps1?ref=main"; $s = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($r.content -replace '\s', ''))); & ([scriptblock]::Create($s)) -Action print-config
 ```
 
 卸载仍可通过下载脚本后调用 `uninstall`（Linux）或 `-Action uninstall`（Windows）；默认保留配置和凭证。只有显式指定 `--purge-config`（Linux）或 `-PurgeConfig`（Windows）才会删除配置。
