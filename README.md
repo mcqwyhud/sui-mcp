@@ -256,3 +256,15 @@ Skill 文件采用通用 `SKILL.md` 格式，不包含客户端专有配置。�
 ## Remote HTTP OAuth
 
 SUI MCP keeps STDIO as the default transport and can additionally run the official v2 Streamable HTTP resource-server adapter. Configure the Master registry and the MCP resource URL in Sui Master. At HTTP startup, SUI MCP retrieves the issuer, resource URL and token-exchange client credentials from Master using its dedicated administrator credential and the `read:mcp-credentials` permission; no OAuth client secret needs to be copied into MCP environment variables. Configure the optional Master binding and Host allowlist as documented in [Remote HTTP OAuth](docs/REMOTE_HTTP_OAUTH.md). The MCP service never accepts a caller-supplied admin ID and never falls back to its process credential for remote business calls.
+
+
+## 正式版本构建与发布规则
+
+发布工作流：[release.yml](.github/workflows/release.yml)。
+
+- 工作流只监听 main 分支上的 VERSION 文件变更；普通代码提交不会触发正式发布。
+- VERSION 必须填写 MAJOR.MINOR.PATCH 格式（例如 1.0.4），发布工作流会据此构建 Windows x64、Linux x86_64 和 Linux ARM64 运行包。
+- 构建产物通过后，工作流自动创建 v版本号 Tag 和 GitHub Release，并上传各平台安装包；已有 Tag 或 Release 不会被覆盖。
+- 安装脚本的 install/update 操作获取 GitHub Latest Release，不会安装 main 分支的开发提交，也不会在用户设备上编译源码。
+
+查看：[GitHub Releases](https://github.com/mcqwyhud/sui-mcp/releases)。
