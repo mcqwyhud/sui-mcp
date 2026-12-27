@@ -139,8 +139,36 @@ function containsSensitiveSchema(
   return false;
 }
 
-function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
+function containsSensitiveResponseSchema(responses: unknown, document: OpenApiDocument): boolean {
+  if (!isRecord(responses)) return false;
+  for (const responseValue of Object.values(responses)) {
+    let response = responseValue;
+    const references = new Set<string>();
+    while (isRecord(response) && typeof response.$ref === "string") {
+      if (references.has(response.$ref)) {
+        throw new Error("敏感响应 Schema 存在循环引用：" + response.$ref);
+      }
+      references.add(response.$ref);
+      response = resolveOpenApiLocalReference(document, response.$ref);
+    }
+    if (!isRecord(response) || !isRecord(response.content)) continue;
+    for (const mediaValue of Object.values(response.content)) {
+      if (isRecord(mediaValue) && mediaValue.schema !== undefined
+        && containsSensitiveSchema(mediaValue.schema, document)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
   const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
+  // 读取响应中包含密码、Token、密钥等敏感字段的接口同样属于高风险操作，
+  // 即使 HTTP 方法是 GET，也必须先取得用户明确确认。
+  if (containsSensitiveResponseSchema(operation.operation.responses, document)) {
+    return true;
+  }
   // S-UI execute API 接受有限写操作白名单，所有调用均必须经过 MCP 高风险确认。
   if (operation.operationId === "executeSuiOnVps"
     || (operation.path.startsWith("/api/sui/") && operation.path.endsWith("/execute"))) {
