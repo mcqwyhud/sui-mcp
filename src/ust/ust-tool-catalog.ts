@@ -276,11 +276,6 @@ export class UstCliClient {
     return this.#json(["providers", "list"]);
   }
 
-  async listCapabilities(subjectToken?: string): Promise<unknown> {
-    await this.#requirePermission("ust:read", subjectToken);
-    return this.#json(["capabilities", "list"]);
-  }
-
   async listProvidersAfterAuthorization(): Promise<unknown> {
     return this.#json(["providers", "list"]);
   }
@@ -325,12 +320,7 @@ export class UstCliClient {
     if (Buffer.byteLength(json, "utf8") > MAX_INPUT) {
       throw new UstCliError("UST 输入超过 1 MiB 限制。");
     }
-    const args = toolId === "purchase"
-      ? ["purchase", "-"]
-      : toolId === "resource.renew"
-        ? ["renew", "-"]
-        : ["tool", toolId, "-"];
-    return this.#json(args, json);
+    return this.#json(ustCliArgsForTool(toolId), json);
   }
 
   async #json(args: string[], stdin?: string): Promise<unknown> {
@@ -457,6 +447,13 @@ function requireWriteConfirmation(
   });
 }
 
+export function ustCliArgsForTool(toolId: string): string[] {
+  if (!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(toolId) || toolId.length > 64) {
+    throw new UstCliError("UST 工具 ID 无效；拒绝执行。");
+  }
+  return ["tool", toolId, "-"];
+}
+
 function mcpToolName(toolId: string): string {
   return "ust_" + toolId.replace(/[^A-Za-z0-9_]/g, "_");
 }
@@ -508,15 +505,6 @@ export class UstToolCatalog {
       inputSchema: z.object({})
     }, async (_input, ctx) => {
       try { return result(await this.#cli.listProviders(ctx.http?.authInfo?.token)); }
-      catch (error) { return failure(error); }
-    });
-
-    server.registerTool("ust_list_capabilities", {
-      title: "列出 UST 服务能力类别",
-      description: "读取 UST config/capabilities 中定义的全部服务能力。",
-      inputSchema: z.object({})
-    }, async (_input, ctx) => {
-      try { return result(await this.#cli.listCapabilities(ctx.http?.authInfo?.token)); }
       catch (error) { return failure(error); }
     });
 
