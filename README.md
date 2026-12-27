@@ -70,19 +70,19 @@ Node.js 24 或更高版本的 LTS 版本会优先使用系统现有安装；若�
 在运行 AI 客户端的 Linux 主机上执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- install
+curl -fsSL https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.sh?ref=main | python3 -c 'import base64,json,sys;sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' | bash -s -- install
 ```
 
 更新到最新正式版本：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- update
+curl -fsSL https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.sh?ref=main | python3 -c 'import base64,json,sys;sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' | bash -s -- update
 ```
 
 输出 AI 客户端配置：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.sh | bash -s -- print-config
+curl -fsSL https://api.github.com/repos/mcqwyhud/sui-mcp/contents/install.sh?ref=main | python3 -c 'import base64,json,sys;sys.stdout.buffer.write(base64.b64decode(json.load(sys.stdin)["content"]))' | bash -s -- print-config
 ```
 
 ### Windows 10/11
@@ -90,19 +90,19 @@ curl -fsSL https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deplo
 在 PowerShell 中执行：
 
 ```powershell
-irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1 | iex
+irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1 | iex
 ```
 
 更新到最新正式版本：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1))) -Action update
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1))) -Action update
 ```
 
 输出 AI 客户端配置：
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/scripts/deploy.ps1))) -Action print-config
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mcqwyhud/sui-mcp/main/install.ps1))) -Action print-config
 ```
 
 卸载仍可通过下载脚本后调用 `uninstall`（Linux）或 `-Action uninstall`（Windows）；默认保留配置和凭证。只有显式指定 `--purge-config`（Linux）或 `-PurgeConfig`（Windows）才会删除配置。
