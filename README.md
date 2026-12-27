@@ -116,7 +116,7 @@ $r = irm "https://api.github.com/repos/mcqwyhud/sui-mcp/contents/scripts/deploy.
 - 启动器：`sui-mcp/bin`
 - Master 配置和本机凭证引用：`sui-mcp/config/masters.json`
 
-可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。更新时保留现有配置和凭证；新版本切换或启动器/配置初始化失败时恢复旧版本。Windows 上若旧进程占用旧版原生模块，清理失败只会保留备份并警告，不会把已成功的升级报告为失败。
+可通过 `SUI_MCP_HOME`、`SUI_MCP_BIN_DIR`、`SUI_MCP_CONFIG_DIR` 显式覆盖对应目录。脚本不会修改系统 PATH。更新时保留现有配置和凭证；新版本切换或启动器/配置初始化失败时恢复旧版本。Windows 上若旧进程占用旧版原生模块，清理失败只会保留备份并警告，不会把已成功的升级报告为失败。 MCP 安装/更新会同时更新 UST 程序，并同步 UST Release 随附的官方供应商配置；UST 中独立命名的自定义供应商目录、`credentials.yaml`、`ust.yaml` 和 SQLite 数据保留。官方同名供应商目录由 Release 管理，更新时会替换为新版配置。
 
 `install` 和 `update` 均安装 GitHub 最新正式 Release，不会从 main 分支拉取源码，也不会在用户设备上编译。开发版提交不会自动覆盖用户安装的稳定版。
 
