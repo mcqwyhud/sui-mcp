@@ -14,4 +14,5 @@ else
   echo "python3 or node is required to decode the GitHub API response." >&2
   exit 1
 fi
-bash "$TMP" "${@:-install}"
+if [ "$#" -eq 0 ]; then set -- install; fi
+bash "$TMP" "$@"
