@@ -134,29 +134,25 @@ OpenApiDocumentLoader、OpenApiOperationScanner、Schema Converter、Parameter S
 - [ ] 仍未执行 npm 依赖安装、TypeScript check/build 或 MCP 客户端联调；按项目开发约定，等待用户明确授权后再执行。
 
 
-## UST 通用工具接入（2026-12-22）
+## UST 通用工具接入（2026-12-22，已按通用 Manifest 契约更新）
 
-- [x] 对照 `unified-service-tool` 的 `docs/TOOL_CONTRACT.md`、CLI 和 Tool Handler 实现确认调用契约；不修改 UST 仓库。
-- [x] 新增 `src/ust/ust-tool-catalog.ts`，通过本机 UST CLI 子进程调用，不增加 HTTP 服务或常驻进程。
-- [x] 注册供应商/能力发现、通用采购/采购状态、资源查询、续费/续费状态、释放/释放状态及任意供应商只读工作流调用工具。
-- [x] 采购、续费、释放请求不按 VPS/域名/住宅 IP 写死字段，完整 JSON 请求交由 UST Tool Handler 校验。
-- [x] 保留 UST 专用写操作入口；`provider.call` 仅用于 UST 配置中标记为 read 的工作流。
-- [x] MCP 通过 `runtime.ust.binaryPath` 配置 UST CLI；继承 UST 自己的 `UST_CONFIG_DIR` 和 `UST_DB_PATH`，不复制供应商凭证。
-- [x] 子进程执行禁用 Shell，设置 120 秒超时、1 MiB 输入和 8 MiB 输出上限；超时错误提示写操作结果可能未知。
-- [ ] 尚未执行 TypeScript 检查、构建或测试；按仓库开发约定，等待用户明确授权。
-- [ ] 尚未在安装 UST CLI 和真实供应商配置的环境执行 MCP 联调；尚未验证所有 UST 操作的实际输入输出。
+- [x] 通过本机 UST CLI 子进程调用协议无关 Tool Handler，不增加 HTTP 服务或常驻进程。
+- [x] 启动时执行 `ust tools list`，读取工具 ID、description、effect 和 inputSchema，并动态注册 Manifest 中的工具。
+- [x] 所有动态工具统一执行 `ust tool <tool-id> -`；不为 purchase、renew、release 或供应商操作名称保留 CLI 特殊分支。
+- [x] 按 Manifest effect 映射 `ust:read`、`ust:write`、`ust:destructive`、`ust:admin`，每次调用均由 Master 校验权限。
+- [x] 非只读工具保留 MCP 显式确认；确认预览脱敏，不替代 Master 授权。
+- [x] 保留供应商安全凭据录入、API 地址白名单、子进程无 Shell 调用、超时和输入/输出限制。
+- [x] 不再使用旧的 capabilities registry、专用 purchase/renew/release CLI 路由或 `UST_CONFIG_DIR` / `UST_DB_PATH` 作为 MCP 配置入口。
+- [ ] 尚需在安装了当前 UST 版本及真实供应商配置的环境完成 MCP 端到端验证。
 
-## UST Manifest 自动发现改造（2026-12-26）
+## UST Manifest 自动发现与通用工具适配（2026-12-26，2026-12-27 更新）
 
-- [x] UST CLI 新增 `ust tools list`，直接输出内嵌 Manifest，不加载供应商配置、不初始化数据库、不触发任何业务副作用。
-- [x] 增加 CLI 测试，验证 Manifest JSON、版本、工具数量及参数错误。
-- [x] SUI MCP 启动时自动读取 Manifest，按工具 ID、说明、effect 和 inputSchema 动态注册工具；不再手工维护采购/续费/释放等固定业务工具定义。
-- [x] MCP Schema 转换覆盖当前 Manifest 实际使用的对象、数组、必填字段、additionalProperties、enum、const、uniqueItems、字符串和数值约束；遇到无法安全表达的关键字时拒绝注册，不放宽约束。
-- [x] 每次动态工具调用仍通过总控 `/api/auth/check-permission` 逐次授权；effect 只控制确认流程，不作为授权凭证。
-- [x] 对照总控权限初始化机制，并在 `sui-master` 的 `feature/ai-integration-foundation` 分支新增 `ust:provider.execute` 显式权限注册；部署该分支修改后的版本并完成启动初始化后，权限将出现在总控权限管理中。AI 专用管理员仍须显式分配该权限；`resource.renew.batch` 继续复用 `ust:resource.renew`。
-- [x] 子进程仍使用 `shell: false`、stdin JSON、输入/输出限制和超时；不再把 CLI stderr 原文返回给 AI 客户端，避免意外泄露供应商敏感信息。
-- [x] UST GitHub Actions 已通过 Go tests、供应商配置校验、静态分析及 Linux/Windows/macOS x64/ARM64 构建矩阵。
-- [x] SUI MCP GitHub Actions 已通过 Node.js 24 的 Ubuntu/Windows TypeScript 检查、构建和全部单元测试（最新代码 run `51861490925` 两个平台的测试步骤均成功）。
-- [x] 复核旧 `feature/ust-integration` 的 7 个独有提交：内容是通用任意命令源适配器，缺少本项目要求的逐工具 Master 权限校验，不合并；当前 UST 专用集成已实现更严格的边界。
-- [x] 复核 `feature/mcp-completion`：相较 main 无独有提交，属于过期分支。
-- [ ] 尚未在真实安装 UST 的主机上验证 Manifest 发现及采购/续费/释放端到端流程。
+- [x] UST 提供 `ust tools list`，输出版本化 Manifest；发现过程不加载供应商配置、不初始化数据库、不触发业务副作用。
+- [x] sui-mcp 按 Manifest 的工具 ID、说明、effect 和 inputSchema 动态注册 MCP 工具；Schema 转换不支持的约束失败关闭。
+- [x] UST 通用工具调用统一为 `ust tool <tool-id> -`，不再硬编码 purchase、resource.renew 等旧业务 CLI 路由。
+- [x] 移除已废弃的 `ust_list_capabilities` 和 `capabilities list` 调用。
+- [x] Master 权限按 Manifest effect 映射到四种通用权限类别；每次工具调用都逐次授权，写操作仍需 MCP 显式确认。
+- [x] 更新 README、架构文档、开发进度、基础设施 Skill 和 UST 外部资源操作手册，使其不再描述旧采购/续费/释放专用工具契约。
+- [x] 增加 CLI 路由回归测试，覆盖通用工具 ID、旧名称和非法 ID。
+- [ ] 当前本轮修改尚未获得 GitHub Actions 运行结果，也未在真实 UST 安装环境执行端到端验证。
+
