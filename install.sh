@@ -9,7 +9,7 @@ curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: sui-mcp-inst
 if command -v python3 >/dev/null 2>&1; then
   python3 -c 'import base64,json,sys; r=json.load(open(sys.argv[1])); assert r.get("encoding")=="base64"; open(sys.argv[2],"wb").write(base64.b64decode(r["content"]))' "$TMP.json" "$TMP"
 elif command -v node >/dev/null 2>&1; then
-  node -e 'const fs=require("fs"),r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.encoding!=="base64")process.exit(2);fs.writeFileSync(process.argv[2],Buffer.from(r.content.replace(/\\s/g,""),"base64"))' "$TMP.json" "$TMP"
+  node -e 'const fs=require("fs"),r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.encoding!=="base64")process.exit(2);fs.writeFileSync(process.argv[2],Buffer.from(r.content.replace(/\s/g,""),"base64"))' "$TMP.json" "$TMP"
 else
   echo "python3 or node is required to decode the GitHub API response." >&2
   exit 1
