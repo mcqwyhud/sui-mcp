@@ -133,6 +133,11 @@ function Write-Launcher {
         }
     }
 }
+function Download-GitHubAsset([string]$Repository, [long]$AssetId, [string]$Destination) {
+    $AssetHeaders = @{ "User-Agent" = "sui-mcp-installer"; "Accept" = "application/octet-stream" }
+    Invoke-WebRequest -UseBasicParsing -Headers $AssetHeaders -Uri "https://api.github.com/repos/$Repository/releases/assets/$AssetId" -OutFile $Destination
+}
+
 function Get-LatestRelease {
     $Headers = @{ "User-Agent" = "sui-mcp-installer"; "Accept" = "application/vnd.github+json" }
     try {
@@ -152,13 +157,13 @@ function Install-Ust {
         $Release = Invoke-RestMethod -UseBasicParsing -Headers $Headers -Uri "https://api.github.com/repos/mcqwyhud/unified-service-tool/releases/latest"
         $AssetName = "ust-$($Release.tag_name)-windows-x64.zip"
         $Asset = $Release.assets | Where-Object { $_.name -eq $AssetName } | Select-Object -First 1
-        if (-not $Asset -or -not $Asset.browser_download_url) {
+        if (-not $Asset -or -not $Asset.id) {
             Stop-WithError "UST Release $($Release.tag_name) 缺少 Windows x64 安装包。"
         }
 
         $ArchivePath = Join-Path $TempDir $Asset.name
         Write-Log "下载并更新 UST $($Release.tag_name)，安装目录：$UstInstallDir"
-        Invoke-WebRequest -UseBasicParsing -Uri $Asset.browser_download_url -OutFile $ArchivePath
+        Download-GitHubAsset "mcqwyhud/unified-service-tool" $Asset.id $ArchivePath
         if ($Asset.digest -and $Asset.digest -match "^sha256:([0-9a-fA-F]{64})$") {
             $ExpectedHash = $Matches[1].ToLowerInvariant()
             $ActualHash = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -245,8 +250,8 @@ function Install-App {
     $ChecksumsPath = Join-Path $TempDir "SHA256SUMS"
     try {
         Write-Log "下载 GitHub Release $($Release.tag_name)（windows-$Arch）。"
-        Invoke-WebRequest -UseBasicParsing -Uri $Asset.browser_download_url -OutFile $ArchivePath
-        Invoke-WebRequest -UseBasicParsing -Uri $ChecksumAsset.browser_download_url -OutFile $ChecksumsPath
+        Download-GitHubAsset "mcqwyhud/sui-mcp" $Asset.id $ArchivePath
+        Download-GitHubAsset "mcqwyhud/sui-mcp" $ChecksumAsset.id $ChecksumsPath
         $ChecksumLine = Get-Content $ChecksumsPath | Where-Object { $_ -match ("\s" + [regex]::Escape($AssetName) + "$") } | Select-Object -First 1
         if (-not $ChecksumLine) { Stop-WithError "SHA256SUMS 中没有安装包校验记录。" }
         $ExpectedHash = ($ChecksumLine.Trim() -split "\s+")[0].ToLowerInvariant()
