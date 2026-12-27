@@ -16,8 +16,13 @@ test("all discovered UST tools use the generic CLI entry point", () => {
   }
 });
 
-test("legacy and malformed tool IDs are rejected rather than routed to legacy commands", () => {
-  for (const toolId of ["purchase", "resource.renew", "../purchase", "--help", ""]) {
+test("legacy-looking IDs still use the generic tool command", () => {
+  assert.deepEqual(ustCliArgsForTool("purchase"), ["tool", "purchase", "-"]);
+  assert.deepEqual(ustCliArgsForTool("resource.renew"), ["tool", "resource.renew", "-"]);
+});
+
+test("malformed tool IDs are rejected", () => {
+  for (const toolId of ["../purchase", "--help", ""]) {
     assert.throws(() => ustCliArgsForTool(toolId));
   }
 });
