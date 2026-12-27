@@ -108,8 +108,11 @@ install_ust() {
   UST_INSTALL_DIR="$(dirname "$INSTALL_ROOT")/ust"
   ust_install_script="$temp/ust-install.sh"
   log "下载并更新 UST，安装目录：$UST_INSTALL_DIR"
-  curl -fsSL "https://raw.githubusercontent.com/mcqwyhud/unified-service-tool/main/install.sh" -o "$ust_install_script" \
-    || fail "无法下载 UST 安装脚本。"
+  curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: sui-mcp-installer" \
+    "https://api.github.com/repos/mcqwyhud/unified-service-tool/contents/install.sh?ref=main" -o "$temp/ust-install.json" \
+    || fail "无法通过 GitHub API 获取 UST 安装脚本。"
+  "$NODE_BIN" -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.encoding!=="base64"||!r.content)process.exit(2);fs.writeFileSync(process.argv[2],Buffer.from(r.content.replace(/\\s/g,""),"base64"));' "$temp/ust-install.json" "$ust_install_script" \
+    || fail "GitHub API 未返回有效的 UST 安装脚本。"
   INSTALL_DIR="$UST_INSTALL_DIR" sh "$ust_install_script" \
     || fail "UST 安装或更新失败。"
   [[ -x "$UST_INSTALL_DIR/ust" ]] || fail "UST 更新后未找到可执行文件。"
@@ -128,7 +131,6 @@ install_app() {
   asset="sui-mcp-$tag-linux-$ARCH.tar.gz"
   archive="$temp/$asset"
   checksums="$temp/SHA256SUMS"
-  local base="https://github.com/mcqwyhud/sui-mcp/releases/download/$tag"
   log "下载 GitHub Release $tag（linux-$ARCH）。"
   curl -fL "$base/$asset" -o "$archive" || fail "Release 中没有 Linux $ARCH 安装包。"
   curl -fL "$base/SHA256SUMS" -o "$checksums" || fail "无法下载 Release SHA256SUMS。"
