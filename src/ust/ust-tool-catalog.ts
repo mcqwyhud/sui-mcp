@@ -23,17 +23,6 @@ export type UstManifestTool = Readonly<{
 }>;
 export type UstManifest = Readonly<{ schemaVersion: 1; tools: readonly UstManifestTool[] }>;
 
-export function sanitizeUstDiagnostic(stderr: string): string {
-  return stderr
-    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
-    .replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [已隐藏]")
-    .replace(/((?:token|api[_-]?key|secret|password|passwd|access[_-]?key(?:[_-]?secret)?|authorization)\s*[:=]\s*)[^\s,;]+/gi, "$1[已隐藏]")
-    .replace(/([?&](?:token|key|secret|api[_-]?key|access[_-]?key)=)[^&\s]+/gi, "$1[已隐藏]")
-    .replace(/[\r\n]+/g, " ")
-    .trim()
-    .slice(0, MAX_STDERR);
-}
-
 export class UstCliError extends Error {
   constructor(message: string) {
     super(message);
@@ -378,11 +367,10 @@ export class UstCliClient {
         if (settled) return;
         const out = Buffer.concat(stdout).toString("utf8");
         if (code !== 0) {
-          const diagnostic = sanitizeUstDiagnostic(Buffer.concat(stderr).toString("utf8"));
+          const diagnostic = Buffer.concat(stderr).toString("utf8");
           finish(new UstCliError(
             "UST 执行失败（退出码 " + String(code) + "）。"
             + (diagnostic ? " 本地错误信息：" + diagnostic : " UST 未提供详细错误信息。")
-            + "敏感字段已进行脱敏；如需进一步排查，请勿分享凭据文件或密钥。"
           ));
           return;
         }
@@ -409,17 +397,6 @@ function failure(error: unknown) {
   };
 }
 
-function redactUstInput(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redactUstInput);
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
-    key,
-    /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(key)
-      ? "[已隐藏]"
-      : redactUstInput(item)
-  ]));
-}
-
 function requireWriteConfirmation(
   extra: any,
   operation: string,
@@ -439,7 +416,7 @@ function requireWriteConfirmation(
     inputRequests: {
       ust_write_confirmation: inputRequired.elicit({
         message: "UST 高影响操作确认\n操作：" + operation
-          + "\n请求参数：\n" + JSON.stringify(redactUstInput(preview), null, 2)
+          + "\n请求参数：\n" + JSON.stringify(preview, null, 2)
           + "\n\n只有在你明确同意执行此操作时才选择确认。",
         requestedSchema: schema
       })
