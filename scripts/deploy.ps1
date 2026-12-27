@@ -196,6 +196,45 @@ function Install-Ust {
             }
         }
 
+        # Refresh only provider directories included in the UST release. Locally added
+        # provider directories are retained; credentials and runtime files are untouched.
+        $SourceProviders = Join-Path $SourceConfig "providers"
+        if (Test-Path -LiteralPath $SourceProviders -PathType Container) {
+            $DestinationProviders = Join-Path $DestinationConfig "providers"
+            New-Item -ItemType Directory -Path $DestinationProviders -Force | Out-Null
+            Get-ChildItem -LiteralPath $SourceProviders -Directory | ForEach-Object {
+                $ProviderName = $_.Name
+                $ProviderSource = $_.FullName
+                $ProviderTarget = Join-Path $DestinationProviders $ProviderName
+                $ProviderStage = Join-Path $DestinationProviders (".$ProviderName.update." + [guid]::NewGuid().ToString("N"))
+                $ProviderBackup = Join-Path $DestinationProviders (".$ProviderName.backup." + [guid]::NewGuid().ToString("N"))
+                New-Item -ItemType Directory -Path $ProviderStage -Force | Out-Null
+                try {
+                    Copy-Item -Path (Join-Path $ProviderSource "*") -Destination $ProviderStage -Recurse -Force
+                    $HadProvider = Test-Path -LiteralPath $ProviderTarget
+                    if ($HadProvider) { Move-Item -LiteralPath $ProviderTarget -Destination $ProviderBackup }
+                    try {
+                        Move-Item -LiteralPath $ProviderStage -Destination $ProviderTarget
+                        if (Test-Path -LiteralPath $ProviderBackup) {
+                            Remove-Item -LiteralPath $ProviderBackup -Recurse -Force
+                        }
+                    } catch {
+                        if (Test-Path -LiteralPath $ProviderTarget) {
+                            Remove-Item -LiteralPath $ProviderTarget -Recurse -Force
+                        }
+                        if (Test-Path -LiteralPath $ProviderBackup) {
+                            Move-Item -LiteralPath $ProviderBackup -Destination $ProviderTarget
+                        }
+                        throw
+                    }
+                } finally {
+                    if (Test-Path -LiteralPath $ProviderStage) {
+                        Remove-Item -LiteralPath $ProviderStage -Recurse -Force -ErrorAction SilentlyContinue
+                    }
+                }
+            }
+        }
+
         $RuntimeConfig = Join-Path $UstInstallDir "ust.yaml"
         if (-not (Test-Path -LiteralPath $RuntimeConfig -PathType Leaf)) {
             Push-Location $UstInstallDir
