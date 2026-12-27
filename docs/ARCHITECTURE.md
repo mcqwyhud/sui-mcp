@@ -191,26 +191,39 @@ Schema 转换器当前已支持本地 JSON Pointer `$ref`、循环引用检测�
 当前代码已支持多个 Master 的独立地址、凭证、OpenAPI 快照和工具命名空间。验证阶段先用单个 Master 完成端到端核验，再验证多 Master 隔离与并发；这属于验证顺序，不代表多 Master 功能尚未实现。
 
 
-## 10. UST 通用工具适配
+## UST 通用工具适配
 
-Sui MCP 可选地桥接本机 Unified Service Tool。调用链为：
+Sui MCP 可选桥接本机 Unified Service Tool。调用链为：
 
 `AI 客户端 → Sui MCP → UST CLI 子进程 → UST Tool Handler → Provider Runtime → 供应商 API`
 
-该链路与 Sui Master OpenAPI 工具目录并列，不经过 Master HTTP API。UST 不需要 MCP 协议实现、HTTP Server 或常驻 Worker。MCP 通过 `spawn(command, args, { shell: false })` 启动一次 CLI 调用，JSON 请求通过 stdin 的 `-` 参数传入。
+该链路与 Sui Master OpenAPI 工具目录并列，不经过 Master HTTP API。UST 不需要 MCP 服务端、HTTP Server 或常驻 Worker。MCP 使用 `spawn(command, args, { shell: false })` 按需启动 CLI，并通过 stdin 的 `-` 参数传入 JSON。
 
-UST MCP 工具覆盖其稳定 Tool Contract：
+### 工具发现与调用
 
-- `providers list`、`capabilities list` 用于发现供应商和服务能力；
-- `purchase`、`purchase.get`、`resource.get`、`resource.renew`、`resource.renew.get`、`resource.release`、`resource.release.get` 调用专用业务工具；
-- UST Manifest 是工具定义的唯一事实来源；MCP 通过 `ust tools list` 读取 Manifest，并按工具 ID 动态注册 MCP Tools。
-- Manifest Schema 转换不支持的约束必须失败关闭，不允许为方便注册而放宽输入约束。
-- `provider.call` 调用供应商目录中任意 `effect: read` 工作流。
+- 启动时执行 `ust tools list`，读取 UST Manifest。Manifest 是工具 ID、effect、描述和输入 Schema 的唯一事实来源。
+- MCP 将 Manifest 中每个工具动态注册为 `ust_<tool-id>`；工具 ID 中的点号、连字符等会转换为下划线。供应商增加或修改 YAML 工作流后，MCP 无需增加对应业务代码。
+- 所有动态工具统一通过 `ust tool <tool-id> -` 调用。不得为 purchase、renew、release 或其他供应商操作名称添加 CLI 特殊分支。
+- `provider.schema` 和 `provider.workflow.schema` 用于读取操作/组合工作流的输入 Schema；`provider.call` 执行只读操作；`provider.execute` 执行写操作；`provider.destroy` 执行破坏性操作。其余工具以当前 Manifest 为准。
+- `ust_list_providers` 用于查看供应商配置及其声明的操作；`ust_configure_provider` 和 `ust_configure_provider_api_base_url` 是 MCP 提供的本地管理流程。UST 不再提供独立的 capabilities registry 或 `capabilities list` 命令。
 
-采购、续费和释放的 JSON 输入由 UST 契约负责校验；MCP 不按 VPS、域名、住宅 IP 或供应商创建专用代码。供应商操作清单由 `providers list` 返回，任意只读 workflow 由 Manifest 中的 `provider.call` 动态注册为 `ust_provider_call`。写操作不能借 `provider.call` 绕过 UST 的幂等、资源身份和结果未知保护。
+### 权限与确认
 
-UST 配置目录、凭证和 SQLite 幂等数据库由 UST 自己管理。MCP 子进程调用 UST 时会继承 UST 自身的 `UST_CONFIG_DIR`、`UST_DB_PATH` 等配置环境，不读取或保存供应商密钥。UST 可执行文件路径由 MCP 配置文件 `runtime.ust.binaryPath` 指定；未设置时从 PATH 查找 `ust`。UST 不可用时仅对应 UST Tools 失败，Master 工具仍可正常注册。
+UST Manifest 的 `effect` 决定 Master 权限类别：
 
-UST 工具调用仍受 Master 管理员权限控制：MCP 每次调用前以 AI 专用管理员 JWT 请求 Master 校验 `ust:<tool-id>`；`resource.renew.batch` 映射到 `ust:resource.renew`。`ust:provider.execute` 是外部工具权限，不对应 Master HTTP Controller，因此由 Master 权限初始化器显式注册，而不是通过虚构 HTTP 接口声明权限。该权限必须由管理员显式分配给 AI 专用账号。
+| Manifest effect | Master permission |
+|---|---|
+| `read` | `ust:read` |
+| `write` | `ust:write` |
+| `destructive` | `ust:destructive` |
+| `admin` | `ust:admin` |
 
-UST 子进程设置 120 秒超时、1 MiB 输入上限和 8 MiB 输出上限。超时或进程异常不能证明写操作未发生；调用方应使用幂等键查询状态，不能自动重放。
+每次调用动态 UST 工具前，MCP 都使用当前已认证的 AI 管理员身份向对应 Master 校验权限。权限类别由 Manifest effect 决定，不按供应商、产品或操作名称硬编码。权限校验失败、异常或总控身份不匹配时均拒绝执行。
+
+所有非只读工具仍要求 MCP 客户端完成显式确认。确认预览对敏感字段脱敏；确认不能替代 Master 授权。不得通过只读工具执行写操作，也不得把 `provider.call` 当作写操作入口。
+
+### 运行与失败边界
+
+UST 配置目录、凭证、缓存和 SQLite 幂等数据库由 UST 自己管理。MCP 只传递本次 JSON 输入，不读取或保存供应商密钥。UST 可执行文件和配置文件路径分别由 `runtime.ust.binaryPath`、`runtime.ust.configPath` 指定；未指定时按运行配置查找本机/相邻安装目录和 PATH。
+
+UST 子进程设置 120 秒超时、1 MiB 输入上限和 8 MiB 输出上限。超时或进程异常不能证明写操作未发生；应按 UST 工具契约查询幂等状态或供应商资源状态，不能盲目重放。UST 不可用时仅 UST 工具不可用，不应影响 Master OpenAPI 工具注册。
