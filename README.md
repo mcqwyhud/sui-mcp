@@ -214,30 +214,43 @@ sui-mcp credentials set primary
 
 ## UST 通用服务工具
 
-Sui MCP 同时提供 UST（Unified Service Tool）能力。MCP 通过本机 UST CLI 子进程调用协议无关 Tool Handler，不连接 Sui Master 代理接口，也不启动 UST HTTP 服务或常驻进程。
+Sui MCP 可选桥接本机 UST（Unified Service Tool）。调用链为：
 
-设置 UST 可执行文件路径（可选）：
+`AI 客户端 → Sui MCP → UST CLI 子进程 → UST Tool Handler → Provider Runtime → 供应商 API`
 
-- 默认从当前进程 PATH 查找 `ust`。
-- 如需指定路径，在配置文件 `runtime.ust.binaryPath` 中填写。
-- UST 自己通过安装目录中的 `ust.yaml` 管理配置，供应商配置和明文凭证位于 `config/`，SQLite 幂等数据库默认位于 `data/state.db`；这些仍属于 UST 自身配置，不由 MCP 复制或保存。
+该链路与 Sui Master OpenAPI 工具目录并列，不经过 Master HTTP API。UST 不启动 MCP Server、HTTP Server 或常驻 Worker。
 
-MCP 的 UST 工具目录由 UST 自身的机器可读 Manifest 自动发现：
+### 工具发现与调用
 
-- UST 提供 `ust tools list`，直接输出 `internal/toolhandler/tools.json` 对应的版本化 Manifest；不复制第二份工具清单。
-- MCP 启动时读取 Manifest，按 `id`、`description`、`effect` 和 `inputSchema` 动态注册工具，工具名为 `ust_` + 工具 ID（点号转换为下划线）。
-- 新增普通 UST 工具只需更新 UST Handler 与 Manifest，MCP 无需为每个工具增加手写注册代码。
-- `ust_status`、`ust_list_providers`、`ust_list_capabilities` 是 MCP 的本地诊断/目录辅助工具，不属于 UST Manifest。
+- MCP 启动时执行 `ust tools list`，读取 UST 版本化 Manifest；Manifest 是工具 ID、描述、effect 和输入 Schema 的唯一事实来源。
+- Manifest 中的工具动态注册为 `ust_<tool-id>`，无需在 sui-mcp 中按供应商、产品或业务操作名称手工增加工具。
+- 所有动态工具统一通过 `ust tool <tool-id> -` 调用。采购、续费、释放等名称只是供应商 YAML 中声明的操作名，不是 UST CLI 的专用子命令或 Go 业务模型。
+- `provider.schema` / `provider.workflow.schema` 用于读取输入 Schema；`provider.call` 用于只读操作；`provider.execute` 用于写操作；`provider.destroy` 用于破坏性操作。其余入口以实时 Manifest 为准。
+- `ust_list_providers` 查看供应商及已声明操作；`ust_configure_provider` 和 `ust_configure_provider_api_base_url` 是 MCP 提供的本地管理工具。UST 不再提供独立 capabilities registry 或 `capabilities list` 命令。
 
-供应商凭据配置使用独立工具 `ust_configure_provider`，并要求总控授予 `ust:admin`。各供应商官方 API 地址预置在对应 `provider.yaml`，普通配置流程只通过客户端 elicitation 表单收集必需凭据；密钥不会作为工具调用参数交给模型。用户提交表单后，MCP 将凭据通过标准输入传给本机 UST，写入 UST 配置目录的 `credentials.yaml`。工具响应只包含已保存字段和状态，不包含密钥值。代理、私有部署或兼容 API 等高级场景，可单独调用 `ust_configure_provider_api_base_url` 设置 API 地址；UST 会按供应商 `api.allowed_hosts` 白名单校验。若客户端不支持 MCP elicitation，配置工具会保持失败关闭，不会退回到让模型接收明文密钥的方式。
-- UST 未安装或 Manifest 无效时，MCP 仍可启动 Master 工具，但不会注册不完整的 UST 动态工具。
+### 权限与安全确认
 
-Manifest 的 `effect` 只决定 MCP 是否请求用户确认，不代表授权。每次工具调用仍由 MCP 使用 AI 专用管理员 JWT 向选定 Master 调用 `/api/auth/check-permission`，并且必须使用 Master 已定义的权限码。`sui-master` 的 `feature/ai-integration-foundation` 分支已新增 `ust:provider.execute` 权限的启动自动注册；部署包含该提交的总控版本并完成首次权限初始化后，该权限会出现在权限管理中。管理员仍须显式将它分配给专用 AI 管理员账号，未分配时默认拒绝。`resource.renew.batch` 复用 Master 已有的 `ust:resource.renew` 续费权限。不会借用只读权限授权写操作。
+Manifest 的 `effect` 映射为 Master 的通用 UST 权限类别：
 
-采购、续费、释放和其他 Manifest 写操作由 MCP `input_required` 请求确认；拒绝、取消或客户端不支持确认时不执行。UST 的专用业务入口继续负责幂等、资源身份校验及 result_unknown 保护；`provider.call` 不能执行写工作流。
+| effect | Master 权限 |
+|---|---|
+| `read` | `ust:read` |
+| `write` | `ust:write` |
+| `destructive` | `ust:destructive` |
+| `admin` | `ust:admin` |
 
-UST CLI 不可用时，UST 工具返回明确错误，不影响 Sui Master 的现有工具。MCP 对 UST 子进程使用无 Shell 参数调用、输入/输出大小限制和执行超时；超时写操作结果可能未知，必须先查询状态再决定后续动作。
+MCP 每次调用动态 UST 工具前，都使用当前认证的 AI 管理员身份向选定 Master 校验权限。权限类别由 Manifest effect 决定，不按工具 ID、供应商或产品名称硬编码。所有非只读工具仍要求客户端显式确认；确认不能替代 Master 授权。
 
+供应商凭据通过 `ust_configure_provider` 的安全输入表单收集，并通过标准输入传给本机 UST；MCP 不读取或保存供应商密钥。高级 API 地址配置仍受供应商 `api.allowed_hosts` 白名单约束。客户端不支持 elicitation 时，凭据流程失败关闭，不回退为让模型接收明文密钥。
+
+### 本地配置与运行边界
+
+- 默认从 PATH 查找 `ust`；也可在 `masters.json` 的 `runtime.ust.binaryPath` 中指定 UST 可执行文件。
+- 可通过 `runtime.ust.configPath` 指定 UST 的 `ust.yaml`。
+- UST 自己管理供应商 YAML、凭证、缓存和 SQLite 幂等数据库；MCP 不复制这些数据。
+- UST 子进程使用 `shell: false`，输入上限 1 MiB、输出上限 8 MiB、执行超时 120 秒。
+- Manifest 无效或 UST 不可用时，不注册动态 UST 工具，但 Master OpenAPI 工具仍可正常工作。
+- 写操作超时或结果未知时，必须先查询幂等状态/资源状态，不得盲目重放；只读 `provider.call` 不得用于写操作。
 
 ## Agent Skill（客户端无关）
 
