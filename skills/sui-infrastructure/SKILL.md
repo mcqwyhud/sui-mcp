@@ -26,14 +26,14 @@ SUI-MCP 面向不同 MCP 客户端；不得假设特定客户端品牌、专有 
 
 开始规划前，按任务范围检查当前工具目录：
 
-1. UST 任务：按需查看 `ust_status`、`ust_list_providers`、`ust_list_capabilities`，再读取相关供应商/工作流的实时参数 Schema。
+1. UST 任务：按需查看 `ust_status`、`ust_list_providers`，并以启动时从 `ust tools list` 发现的动态工具目录为准；使用 `ust_provider_schema` 或 `ust_provider_workflow_schema` 读取实时输入 Schema。UST 不再提供独立的 capabilities registry。
 2. 总控任务：查看 `sui_master_status`、`sui_master_capabilities` 及当前注册的 Master 动态工具。
 3. 子控/S-UI 任务：确认相关 Master 查询/执行工具已注册，读取其真实操作名称和参数 Schema。
 4. 如果工具缺失、被排除、不支持、不可用或权限不足，明确说明阻塞点；不得猜测接口、工具名、字段、ID 或成功结果。
 
 工具注册不等于账号有权调用。Master 是唯一权限裁决方，HTTP 401/403 等结果必须如实处理，不得切换身份、绕过授权或声称 MCP 确认可以替代 Master 授权。
 
-UST 动态工具通常按 `ust:<tool-id>` 申请权限；`resource.renew.batch` 使用 `ust:resource.renew`；通用 `provider.execute` 需要管理员账号明确拥有 `ust:provider.execute`。只读 `provider.call` 不得用于写操作。实际权限仍以当前实现和 Master 配置为准。
+UST 动态工具按 Manifest 的 `effect` 申请通用权限类别：`read` 对应 `ust:read`，`write` 对应 `ust:write`，`destructive` 对应 `ust:destructive`，`admin` 对应 `ust:admin`。工具 ID 和供应商操作名不决定权限代码。只读 `provider.call` 不得用于写操作；写入与破坏性操作仍须完成 MCP 显式确认。实际权限以当前 Manifest、Master 授权结果和运行配置为准。
 
 ## 3. 用户目标、范围与子控选择
 
