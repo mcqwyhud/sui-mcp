@@ -405,6 +405,11 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
     const dimensions = collection["规格定义"] as unknown[];
     const columns = collection["数据列定义"] as unknown[];
     const rows = collection["数据"] as unknown[];
+    if (!dimensions.every((dimension) => isRecord(dimension)
+      && Array.isArray(dimension["选项"]))
+      || !columns.every((column) => isRecord(column)
+        && typeof column["编号"] === "string"
+        && typeof column["名称"] === "string")) return value;
     for (const row of rows) {
       if (!Array.isArray(row) || row.length !== dimensions.length + columns.length) return value;
       for (let index = 0; index < dimensions.length; index++) {
