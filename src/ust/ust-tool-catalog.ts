@@ -462,9 +462,15 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
           ? options.find((option) => isRecord(option)
             && Number.isInteger(option["编码"]) && option["编码"] === raw)
           : undefined;
-        fields[id] = encodedOption && isRecord(encodedOption)
-          ? { 编码: raw, 值: encodedOption["值"] ?? null,
-              名称: encodedOption["名称"] ?? encodedOption["标签"] ?? null }
+        const valueOption = options.find((option) => isRecord(option)
+          && Object.hasOwn(option, "值") && option["值"] === raw);
+        const matchedOption = encodedOption ?? valueOption;
+        fields[id] = matchedOption && isRecord(matchedOption)
+          ? {
+              ...(encodedOption ? { 编码: raw } : {}),
+              值: matchedOption["值"] ?? raw,
+              名称: matchedOption["名称"] ?? matchedOption["标签"] ?? matchedOption["值"] ?? null
+            }
           : raw;
       }
       records.push({ 规格: specs, 数据: fields });
