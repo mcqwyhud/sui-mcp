@@ -382,6 +382,102 @@ export class UstCliClient {
   }
 }
 
+/**
+ * Convert the UST unified resource contract into a compact, record-oriented
+ * MCP result. The raw JSON remains unchanged inside UST and snapshots; only
+ * this read-only presentation layer is transformed.
+ */
+export function formatUstResourceDiscoveryResult(value: unknown): unknown {
+  if (!isRecord(value) || !Array.isArray(value.data)) return value;
+  const collections = value.data;
+  if (!collections.every((item) => isRecord(item)
+    && typeof item["编号"] === "string"
+    && typeof item["类型"] === "string"
+    && typeof item["名称"] === "string"
+    && Array.isArray(item["规格定义"])
+    && Array.isArray(item["数据列定义"])
+    && Array.isArray(item["数据"]))) return value;
+
+  const formatted = collections.map((collection) => {
+    const dimensions = collection["规格定义"] as unknown[];
+    const columns = collection["数据列定义"] as unknown[];
+    const rows = collection["数据"] as unknown[];
+    const expectedWidth = dimensions.length + columns.length;
+    const records: JsonObject[] = [];
+
+    for (const rowValue of rows) {
+      if (!Array.isArray(rowValue) || rowValue.length !== expectedWidth) return value;
+      const specs: JsonObject = {};
+      const fields: JsonObject = {};
+      for (let index = 0; index < dimensions.length; index++) {
+        const dimension = dimensions[index];
+        if (!isRecord(dimension)) return value;
+        const id = typeof dimension["编号"] === "string" ? dimension["编号"] : "spec_" + index;
+        const optionIndex = rowValue[index];
+        if (typeof optionIndex !== "number" || !Number.isInteger(optionIndex)) return value;
+        if (optionIndex === -1) {
+          specs[id] = null;
+          continue;
+        }
+        const options = Array.isArray(dimension["选项"]) ? dimension["选项"] : [];
+        const option = options[optionIndex];
+        if (optionIndex < 0 || !isRecord(option)) return value;
+        specs[id] = {
+          名称: option["名称"] ?? option["标签"] ?? option["值"] ?? null,
+          值: option["值"] ?? null
+        };
+      }
+      for (let index = 0; index < columns.length; index++) {
+        const column = columns[index];
+        if (!isRecord(column)) return value;
+        const id = typeof column["编号"] === "string" ? column["编号"] : "field_" + index;
+        const raw = rowValue[dimensions.length + index];
+        const options = Array.isArray(column["选项"]) ? column["选项"] : [];
+        const encodedOption = typeof raw === "number" && Number.isInteger(raw)
+          ? options.find((option) => isRecord(option)
+            && Number.isInteger(option["编码"]) && option["编码"] === raw)
+          : undefined;
+        fields[id] = encodedOption && isRecord(encodedOption)
+          ? { 编码: raw, 值: encodedOption["值"] ?? null,
+              名称: encodedOption["名称"] ?? encodedOption["标签"] ?? null }
+          : raw;
+      }
+      records.push({ 规格: specs, 数据: fields });
+    }
+
+    return {
+      编号: collection["编号"],
+      类型: collection["类型"],
+      名称: collection["名称"],
+      ...(collection["属性定义"] !== undefined ? { 属性定义: collection["属性定义"] } : {}),
+      ...(collection["属性值"] !== undefined ? { 属性值: collection["属性值"] } : {}),
+      规格: dimensions.map((dimension, index) => {
+        if (!isRecord(dimension)) return { 编号: "spec_" + index };
+        const options = Array.isArray(dimension["选项"]) ? dimension["选项"] : [];
+        return {
+          编号: dimension["编号"] ?? "spec_" + index,
+          名称: dimension["名称"] ?? dimension["编号"] ?? "规格 " + (index + 1),
+          选项: options.map((option) => isRecord(option)
+            ? { 值: option["值"] ?? null, 名称: option["名称"] ?? option["标签"] ?? option["值"] ?? null }
+            : option)
+        };
+      }),
+      数据列: columns.map((column, index) => isRecord(column)
+        ? { 编号: column["编号"] ?? "field_" + index,
+            名称: column["名称"] ?? column["编号"] ?? "数据列 " + (index + 1) }
+        : column),
+      记录数: records.length,
+      记录: records
+    };
+  });
+
+  const metadata: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key !== "data") metadata[key] = item;
+  }
+  return { ...metadata, 格式: "UST 资源选择结果", data: formatted };
+}
+
 function result(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
 }
@@ -665,7 +761,8 @@ export class UstToolCatalog {
             const confirmation = requireWriteConfirmation(ctx, operation, input);
             if (confirmation !== true) return confirmation;
           }
-          return result(await this.#cli.callAfterAuthorization(tool.id, input));
+          const output = await this.#cli.callAfterAuthorization(tool.id, input);
+          return result(tool.effect === "read" ? formatUstResourceDiscoveryResult(output) : output);
         } catch (error) {
           return failure(error);
         }
