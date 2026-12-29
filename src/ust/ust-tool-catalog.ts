@@ -394,7 +394,7 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
     && typeof item["编号"] === "string"
     && typeof item["类型"] === "string"
     && typeof item["名称"] === "string"
-    && Array.isArray(item["规格定义"])
+    && (item["规格定义"] === undefined || Array.isArray(item["规格定义"]))
     && Array.isArray(item["数据列定义"])
     && Array.isArray(item["数据"]))) return value;
 
@@ -402,7 +402,7 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
   // malformed or a spec index cannot be resolved, preserve the original result.
   for (const collection of collections) {
     if (!isRecord(collection)) return value;
-    const dimensions = collection["规格定义"] as unknown[];
+    const dimensions = (Array.isArray(collection["规格定义"]) ? collection["规格定义"] : []) as unknown[];
     const columns = collection["数据列定义"] as unknown[];
     const rows = collection["数据"] as unknown[];
     if (!dimensions.every((dimension) => isRecord(dimension)
@@ -424,7 +424,7 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
   }
 
   const formatted = collections.map((collection) => {
-    const dimensions = collection["规格定义"] as unknown[];
+    const dimensions = (Array.isArray(collection["规格定义"]) ? collection["规格定义"] : []) as unknown[];
     const columns = collection["数据列定义"] as unknown[];
     const rows = collection["数据"] as unknown[];
     const expectedWidth = dimensions.length + columns.length;
