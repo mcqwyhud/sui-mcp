@@ -398,6 +398,26 @@ export function formatUstResourceDiscoveryResult(value: unknown): unknown {
     && Array.isArray(item["数据列定义"])
     && Array.isArray(item["数据"]))) return value;
 
+  // Validate the entire contract before transforming anything. If a row is
+  // malformed or a spec index cannot be resolved, preserve the original result.
+  for (const collection of collections) {
+    if (!isRecord(collection)) return value;
+    const dimensions = collection["规格定义"] as unknown[];
+    const columns = collection["数据列定义"] as unknown[];
+    const rows = collection["数据"] as unknown[];
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== dimensions.length + columns.length) return value;
+      for (let index = 0; index < dimensions.length; index++) {
+        const dimension = dimensions[index];
+        const optionIndex = row[index];
+        if (!isRecord(dimension) || typeof optionIndex !== "number" || !Number.isInteger(optionIndex)) return value;
+        if (optionIndex === -1) continue;
+        const options = Array.isArray(dimension["选项"]) ? dimension["选项"] : [];
+        if (optionIndex < 0 || !isRecord(options[optionIndex])) return value;
+      }
+    }
+  }
+
   const formatted = collections.map((collection) => {
     const dimensions = collection["规格定义"] as unknown[];
     const columns = collection["数据列定义"] as unknown[];
