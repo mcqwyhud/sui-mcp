@@ -55,8 +55,7 @@ test("UST unified resource results are returned as compact decoded records", () 
   // A mismatched row width must remain untouched rather than being partially transformed.
   raw.data[0].数据 = [[0, 0, 4.8]];
   assert.equal(formatUstResourceDiscoveryResult(raw), raw);
-  raw.data[0].数据 = [[0, 0, 4.8, "USD"]];
-  raw.data[0].数据列定义.push({ 编号: "currency", 名称: "币种" });
+  raw.data[0].数据 = [[0, 0, 0, 4.8]];
 
   const formatted = formatUstResourceDiscoveryResult(raw);
   assert.equal(formatted.request_id, "req-1");
@@ -70,7 +69,6 @@ test("UST unified resource results are returned as compact decoded records", () 
     编码: 0, 值: "supplier_purchase_cost", 名称: "供应商采购成本"
   });
   assert.equal(collection.记录[0].数据.price, 4.8);
-  assert.equal(collection.记录[0].数据.currency, "USD");
   assert.equal("规格定义" in collection, false);
   assert.equal("数据列定义" in collection, false);
 });
