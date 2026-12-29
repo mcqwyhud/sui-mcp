@@ -47,9 +47,10 @@ test("UST unified resource results are returned as compact decoded records", () 
         { 编号: "price_role", 名称: "价格角色", 选项: [
           { 值: "supplier_purchase_cost", 编码: 0, 名称: "供应商采购成本" }
         ] },
-        { 编号: "price", 名称: "价格" }
+        { 编号: "price", 名称: "价格" },
+        { 编号: "status", 名称: "状态", 选项: [{ 值: "active", 名称: "启用" }] }
       ],
-      数据: [[0, 0, 4.8, "USD"]]
+      数据: [[0, 0, 0, 4.8, "active"]]
     }]
   };
   // A mismatched row width must remain untouched rather than being partially transformed.
