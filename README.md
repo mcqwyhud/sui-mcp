@@ -224,6 +224,7 @@ Sui MCP 可选桥接本机 UST（Unified Service Tool）。调用链为：
 
 - MCP 启动时执行 `ust tools list`，读取 UST 版本化 Manifest；Manifest 是工具 ID、描述、effect 和输入 Schema 的唯一事实来源。
 - Manifest 中的工具动态注册为 `ust_<tool-id>`，无需在 sui-mcp 中按供应商、产品或业务操作名称手工增加工具。
+- UST 统一输出契约的正式字段语义由 UST 字段注册表维护；MCP 只动态转发工具和原始结构化结果，不按业务字段硬编码转换。AI Skill 遵循注册表语义负责正确解释和展示（例如 `duration` 的 ISO 8601 值）。
 - 所有动态工具统一通过 `ust tool <tool-id> -` 调用。采购、续费、释放等名称只是供应商 YAML 中声明的操作名，不是 UST CLI 的专用子命令或 Go 业务模型。
 - `provider.schema` / `provider.workflow.schema` 用于读取输入 Schema；`provider.call` 用于只读操作；`provider.execute` 用于写操作；`provider.destroy` 用于破坏性操作。其余入口以实时 Manifest 为准。
 - `ust_list_providers` 查看供应商及已声明操作；`ust_configure_provider` 和 `ust_configure_provider_api_base_url` 是 MCP 提供的本地管理工具。UST 不再提供独立 capabilities registry 或 `capabilities list` 命令。
