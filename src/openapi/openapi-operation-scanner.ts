@@ -21,7 +21,10 @@ const METHODS = new Set<OperationMethod>(["get", "post", "put", "patch", "delete
 const EXCLUDED_EXACT_PATHS = new Set([
   "/api/health",
   "/api/payment/notify",
-  "/api/payment/return"
+  "/api/payment/return",
+  // MCP 启动时由本机进程通过管理员凭证内部读取；绝不能注册成可被模型调用的工具，
+  // 否则 MCP OAuth clientSecret 会进入模型上下文。
+  "/api/ai-platform/mcp-credentials"
 ]);
 const SKIPPED_OPERATION_IDS = new Map([
   ["assignUserRoles", "Master 已明确标注该接口尚未实现，不注册为可执行 Tool"],
