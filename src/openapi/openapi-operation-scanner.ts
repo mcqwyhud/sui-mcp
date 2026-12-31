@@ -22,6 +22,8 @@ const EXCLUDED_EXACT_PATHS = new Set([
   "/api/health",
   "/api/payment/notify",
   "/api/payment/return",
+  // MasterConfig 包含 brokerKey、JWT 密钥、数据库密码和邮件授权码，不得暴露给模型。
+  "/api/system-config/get",
   // MCP 启动时由本机进程通过管理员凭证内部读取；绝不能注册成可被模型调用的工具，
   // 否则 MCP OAuth clientSecret 会进入模型上下文。
   "/api/ai-platform/mcp-credentials"
