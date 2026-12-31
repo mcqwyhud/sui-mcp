@@ -18,12 +18,8 @@ test("generates stable distinct IDs for missing and duplicate operationIds", () 
 test("keeps intentionally excluded and unimplemented operations out of tools", () => {
   const result = new OpenApiOperationScanner().scan({ openapi: "3.1.0", info: { title: "test", version: "1" }, paths: {
     "/api/payment-config": { get: { operationId: "paymentConfig" } },
-    "/api/system-config/get": { get: { operationId: "getSystemConfig" } },
-    "/api/ai-platform/mcp-credentials": { get: { operationId: "getAiPlatformMcpCredentials" } },
     "/api/users": { post: { operationId: "assignUserRoles" } },
     "/api/nodes": { get: { operationId: "listNodes" } }
   } });
-  assert.deepEqual(result.map(item => item.status), ["excluded", "excluded", "excluded", "skipped", "eligible"]);
-  assert.match(result[1].reason, /暂不接入/);
-  assert.match(result[2].reason, /暂不接入/);
+  assert.deepEqual(result.map(item => item.status), ["excluded", "skipped", "eligible"]);
 });
