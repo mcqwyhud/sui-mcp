@@ -139,17 +139,20 @@ function containsSensitiveSchema(
   return false;
 }
 
-function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
-  const semantic = (operation.operationId ?? "") + " " + (operation.summary ?? "") + " " + operation.path;
+export function isHighRisk(operation: ScannedOperation, document: OpenApiDocument): boolean {
   // S-UI execute API 接受有限写操作白名单，所有调用均必须经过 MCP 高风险确认。
   if (operation.operationId === "executeSuiOnVps"
     || (operation.path.startsWith("/api/sui/") && operation.path.endsWith("/execute"))) {
     return true;
   }
-  if (operation.method === "delete"
-    || (operation.method !== "get"
-      && /(delete|remove|destroy|restart|reboot|reset|enable|disable|revoke|permission|role|balance|password|credential|migrate|transfer|assign|ban|unbind|clear|batch|admin|grant|privilege|owner|root|config|cdk|redeem|payment|deposit|withdraw|refund|charge|unlock)/i.test(semantic))
-    || /(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(operation.path)) {
+
+  // 唯一的 POST 只读接口：查询 S-UI 配置。其他非 GET 请求一律按写操作处理，
+  // 不依赖 operationId、中文 summary 或路径关键词猜测风险，避免 create/save/update
+  // 等普通业务写操作漏掉用户确认。
+  if (operation.operationId === "querySuiOnVps") return false;
+  if (operation.method !== "get") return true;
+
+  if (/(pass(?:word)?|passwd|pwd|token|secret|credential|authorization|cookie|api.?key|private.?key|access.?key)/i.test(operation.path)) {
     return true;
   }
 
